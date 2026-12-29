@@ -1,13 +1,12 @@
 // lib/features/sheets/sheets_page.dart
 import 'package:flutter/material.dart';
-import 'package:flutter_foreground_task/flutter_foreground_task.dart';
+import 'dart:async';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:easy_localization/easy_localization.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:open_filex/open_filex.dart';
 
 import '../../core/config/env.dart';
-import '../../core/location/address_service.dart';
 import '../../core/network/api_client.dart';
 import '../../core/storage/prefs_service.dart';
 import '../../core/tracking/tracking_service.dart';
@@ -21,13 +20,14 @@ import 'dart:io';
 import 'package:geolocator/geolocator.dart';
 
 class SheetsPage extends StatefulWidget {
-  const SheetsPage({super.key});
+  final TrackingService trackingService;
+  const SheetsPage({super.key, required this.trackingService});
 
   @override
   State<SheetsPage> createState() => _SheetsPageState();
 }
 
-class _SheetsPageState extends State<SheetsPage> {
+class _SheetsPageState extends State<SheetsPage> with WidgetsBindingObserver {
 
   DateTime _parseSheetDate(String dateStr) {
     try {
@@ -63,21 +63,79 @@ class _SheetsPageState extends State<SheetsPage> {
 
   late final TrackingService _trackingService;
   TrackingSnapshot tracking = TrackingSnapshot.empty();
+  Timer? _trackingTimer;
+  bool _refreshingTracking = false;
+  bool _foreground = true;
+  DateTime? _lastRecoveryAttempt;
 
   @override
   void initState() {
     super.initState();
-    _trackingService = TrackingService(AddressService());
-    FlutterForegroundTask.addTaskDataCallback(_onTaskData);
+    _trackingService = widget.trackingService;
+    WidgetsBinding.instance.addObserver(this);
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
+      await _refreshTracking(resume: true, initial: true);
+      if (!mounted) return;
+      _trackingTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+        unawaited(_refreshTracking());
+      });
+    });
+  }
 
-    _loadData().then((_) async {
-      final restored = await _trackingService.restoreState();
-      if (mounted) {
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    _foreground = state == AppLifecycleState.resumed;
+    if (_foreground) unawaited(_refreshTracking(resume: true));
+  }
+
+  Future<void> _refreshTracking({bool resume = false, bool initial = false}) async {
+    if (!mounted || !_foreground || _refreshingTracking || _isBusy) return;
+    _refreshingTracking = true;
+    try {
+      final now = DateTime.now();
+      final recover = resume || (tracking.interrupted &&
+          (_lastRecoveryAttempt == null || now.difference(_lastRecoveryAttempt!) > const Duration(seconds: 15)));
+      if (recover) _lastRecoveryAttempt = now;
+      final restored = await _trackingService.restoreState(resume: recover);
+      if (!mounted || _isBusy) return;
+      if (restored.isTracking || tracking.isTracking || initial) {
         setState(() {
-          tracking = restored;
+          tracking = restored.isTracking || initial ? restored : tracking.copyWith(isTracking: false, gpsWaiting: false, interrupted: false);
         });
       }
-    });
+      // Defer journal import while a sheet is being edited on another route.
+      bool imported = false;
+      if (selectedTab == 0 && (ModalRoute.of(context)?.isCurrent ?? true)) {
+        imported = await _trackingService.importCompletedTrips();
+      }
+      if (initial || imported) await _loadData();
+    } catch (e) {
+      debugPrint('Qelvi tracking refresh: $e');
+      if (initial) await _loadData();
+    } finally {
+      _refreshingTracking = false;
+    }
+  }
+
+  String _gpsStatus() {
+    final language = context.locale.languageCode;
+    if (tracking.interrupted) {
+      if (language == 'hu') return 'A követés megszakadt. Az addigi út mentve van.';
+      if (language == 'ro') return 'Urmărirea a fost întreruptă. Traseul măsurat este salvat.';
+      return 'Tracking interrupted. Recorded distance is saved.';
+    }
+    if (tracking.gpsWaiting) {
+      if (language == 'hu') return 'GPS-jel keresése…';
+      if (language == 'ro') return 'Se caută semnalul GPS…';
+      return 'Waiting for GPS signal…';
+    }
+    if (tracking.gpsGaps > 0) {
+      if (language == 'hu') return 'Hiányos GPS-mérés – a távolság kevesebb lehet.';
+      if (language == 'ro') return 'Semnal GPS întrerupt – distanța poate fi mai mică.';
+      return 'GPS gaps detected – distance may be underestimated.';
+    }
+    return '';
   }
 
   List<String> get _availableEvents {
@@ -101,7 +159,8 @@ class _SheetsPageState extends State<SheetsPage> {
 
   @override
   void dispose() {
-    FlutterForegroundTask.removeTaskDataCallback(_onTaskData);
+    _trackingTimer?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
     super.dispose();
   }
 
@@ -189,24 +248,6 @@ class _SheetsPageState extends State<SheetsPage> {
     }
   }
 
-  void _onTaskData(Object data) {
-    if (data is Map) {
-      if (data['type'] == 'update') {
-        setState(() {
-          tracking = tracking.copyWith(
-            isTracking: true,
-            distanceKm: (data['distanceKm'] is num)
-                ? (data['distanceKm'] as num).toDouble()
-                : tracking.distanceKm,
-            elapsed: (data['elapsed'] is String)
-                ? data['elapsed'] as String
-                : tracking.elapsed,
-          );
-        });
-      }
-    }
-  }
-
   Future<void> _startTracking() async {
     if (_isBusy || tracking.isTracking) return;
 
@@ -256,6 +297,10 @@ class _SheetsPageState extends State<SheetsPage> {
 
     setState(() => _isBusy = true);
     try {
+      while (_refreshingTracking) {
+        await Future<void>.delayed(const Duration(milliseconds: 30));
+      }
+      if (!mounted) return;
       final result = await _trackingService.startTrip();
 
       if (!mounted) return;
@@ -310,6 +355,10 @@ class _SheetsPageState extends State<SheetsPage> {
     // --- VÉDŐZÁR 2: Letiltjuk a gombot a mentés idejére ---
     setState(() => _isBusy = true);
     try {
+      while (_refreshingTracking) {
+        await Future<void>.delayed(const Duration(milliseconds: 30));
+      }
+      if (!mounted) return;
       final result = await _trackingService.stopAndSaveTrip();
 
       if (!mounted) return;
@@ -679,9 +728,14 @@ class _SheetsPageState extends State<SheetsPage> {
                         Text(tracking.isTracking ? 'tracking_active1'.tr() : 'ready_to_drive'.tr(), style: const TextStyle(color: Colors.white, fontSize: 18, fontWeight: FontWeight.w600)),
                       ],
                     ),
-                    if (tracking.isTracking) const SizedBox(width: 12, height: 12, child: CircularProgressIndicator(strokeWidth: 2, valueColor: AlwaysStoppedAnimation<Color>(Colors.white))),
+                    if (tracking.isTracking && !tracking.interrupted) const SizedBox(width: 12, height: 12, child: CircularProgressIndicator(strokeWidth: 2, valueColor: AlwaysStoppedAnimation<Color>(Colors.white))),
                   ],
                 ),
+                if (tracking.isTracking && _gpsStatus().isNotEmpty)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 10),
+                    child: Text(_gpsStatus(), style: const TextStyle(color: Colors.white, fontSize: 13)),
+                  ),
                 const SizedBox(height: 24),
                 Row(
                   children: [

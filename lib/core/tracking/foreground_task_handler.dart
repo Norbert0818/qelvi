@@ -1,10 +1,8 @@
-// lib/core/tracking/foreground_task_handler.dart
 import 'dart:async';
-// import 'package:home_widget/home_widget.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
-import 'package:geolocator/geolocator.dart';
-import 'package:shared_preferences/shared_preferences.dart';
-import 'package:easy_localization/easy_localization.dart';
+import 'location_recorder.dart';
+import 'tracking_store.dart';
 
 @pragma('vm:entry-point')
 void startCallback() {
@@ -12,132 +10,77 @@ void startCallback() {
 }
 
 class MyTaskHandler extends TaskHandler {
-  Position? _lastAccepted;
-  DateTime? _lastAcceptedAt;
-  double _totalMeters = 0.0;
-  DateTime? _startTime;
-  StreamSubscription<Position>? _sub;
-
-  static const double maxAccuracyMeters = 15.0;
-  static const double minStepMeters = 2.0;
-  static const double maxSpeedMps = 55.0;
+  final _store = TrackingStore();
+  final _recorder = LocationRecorder();
+  bool _busy = false;
+  bool _stopping = false;
 
   @override
   Future<void> onStart(DateTime timestamp, TaskStarter starter) async {
-    _startTime = DateTime.now();
-    _totalMeters = 0.0;
-    _lastAccepted = null;
-    _lastAcceptedAt = null;
-
-    const settings = LocationSettings(
-      accuracy: LocationAccuracy.high,
-      distanceFilter: 0,
-    );
-
-    _sub = Geolocator.getPositionStream(
-      locationSettings: settings,
-    ).listen(_onPos);
+    await _tick();
   }
 
-  Future<void> _onPos(Position pos) async {
-    if (pos.accuracy.isNaN || pos.accuracy > maxAccuracyMeters) return;
+  @override
+  void onRepeatEvent(DateTime timestamp) => unawaited(_tick());
 
-    final now = DateTime.now();
-
-    if (_lastAccepted != null && _lastAcceptedAt != null) {
-      final step = Geolocator.distanceBetween(
-        _lastAccepted!.latitude,
-        _lastAccepted!.longitude,
-        pos.latitude,
-        pos.longitude,
-      );
-
-      if (step < minStepMeters) return;
-
-      final dt = now.difference(_lastAcceptedAt!).inMilliseconds / 1000.0;
-      if (dt > 0) {
-        final speed = step / dt;
-        if (speed > maxSpeedMps) return;
+  Future<void> _tick() async {
+    if (_busy || _stopping) return;
+    _busy = true;
+    try {
+      final row = await _store.active();
+      if (_stopping) return;
+      if (row == null) {
+        await _recorder.stop();
+        await FlutterForegroundTask.stopService();
+        return;
       }
-
-      _totalMeters += step;
+      await _recorder.start(row['id'] as String);
+      if (_stopping) return;
+      final km = (row['meters'] as num) / 1000.0;
+      final elapsed = TrackingStore.elapsed(row);
+      final seen = row['seen_ms'] as int?;
+      final weak = seen == null || DateTime.now().millisecondsSinceEpoch - seen > 15000;
+      await FlutterForegroundTask.updateService(
+        notificationTitle: 'Qelvi GPS Tracking',
+        notificationText: '${km.toStringAsFixed(2)} km – $elapsed${weak ? ' · GPS …' : ''}',
+      );
+      FlutterForegroundTask.sendDataToMain({'type': 'update', 'distanceKm': km, 'elapsed': elapsed});
+    } catch (e) {
+      debugPrint('Qelvi background tracking: $e');
+    } finally {
+      _busy = false;
     }
-
-    _lastAccepted = pos;
-    _lastAcceptedAt = now;
-
-    // --- ÉLŐ MÉRÉS: Nincs kerekítés, pontos érték megy a telefonnak ---
-    final km = _totalMeters / 1000.0;
-
-    final elapsed = _startTime != null
-        ? _formatDuration(now.difference(_startTime!))
-        : '00:00:00';
-
-    FlutterForegroundTask.sendDataToMain({
-      'type': 'update',
-      'distanceKm': km,
-      'elapsed': elapsed,
-    });
   }
 
-  @override
-  void onRepeatEvent(DateTime timestamp) {
-    _tick();
-  }
-
-  void _tick() {
-    if (_startTime == null) return;
-
-    final now = DateTime.now();
-
-    // --- ÉLŐ MÉRÉS: Nincs kerekítés ---
-    final km = _totalMeters / 1000.0;
-    final elapsed = _formatDuration(now.difference(_startTime!));
-
-    // --- ÉLŐ MÉRÉS: 2 tizedesjegy az értesítésben (.toStringAsFixed(2)) ---
-    final statusText = '${km.toStringAsFixed(2)} km – $elapsed';
-
-    FlutterForegroundTask.updateService(
-      notificationTitle: 'Qelvi GPS Tracking',
-      notificationText: statusText,
-    );
-
-    FlutterForegroundTask.sendDataToMain({
-      'type': 'update',
-      'distanceKm': km,
-      'elapsed': elapsed,
-    });
-
-    SharedPreferences.getInstance().then((prefs) {
-      prefs.setDouble('distance_km', km);
-    });
-
-    // HomeWidget.saveWidgetData<String>('status_text', statusText).then((_) {
-    //   HomeWidget.updateWidget(name: 'QelviWidgetProvider');
-    // });
-  }
-
-  @override
-  Future<void> onDestroy(DateTime timestamp) async {
-    await _sub?.cancel();
+  Future<void> _finish() async {
+    if (_stopping) return;
+    _stopping = true;
+    try {
+      final end = DateTime.now();
+      final row = await _store.active();
+      if (row != null) await _store.finish(row['id'] as String, end);
+      await _recorder.stop();
+      FlutterForegroundTask.sendDataToMain({'type': 'stopped'});
+      await FlutterForegroundTask.stopService();
+    } catch (e) {
+      debugPrint('Qelvi stop failed: $e');
+      _stopping = false;
+    }
   }
 
   @override
   void onNotificationButtonPressed(String id) {
-    if (id == 'stop' || id == 'btn_stop') {
-      FlutterForegroundTask.stopService();
-    }
+    if (id == 'stop' || id == 'btn_stop') unawaited(_finish());
+  }
+
+  @override
+  Future<void> onDestroy(DateTime timestamp) async {
+    await _recorder.stop();
+    // OS termination is not a user STOP. The journal remains resumable.
   }
 
   @override
   void onNotificationPressed() {
     FlutterForegroundTask.launchApp();
-  }
-
-  String _formatDuration(Duration d) {
-    final h = d.inHours.toString().padLeft(2, '0');
-    final m = (d.inMinutes % 60).toString().padLeft(2, '0');
-    final s = (d.inSeconds % 60).toString().padLeft(2, '0');
-    return '$h:$m:$s';
   }
 }

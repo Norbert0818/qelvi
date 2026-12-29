@@ -1,4 +1,5 @@
 // lib/main.dart
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
@@ -50,11 +51,11 @@ Future<void> main() async {
   await EasyLocalization.ensureInitialized();
   await dotenv.load(fileName: '.env');
 
-  FlutterForegroundTask.initCommunicationPort();
+  if (Platform.isAndroid) FlutterForegroundTask.initCommunicationPort();
   // HomeWidget.registerInteractivityCallback(interactiveCallback);
 
   final trackingService = TrackingService(AddressService());
-  _initService();
+  if (Platform.isAndroid) _initService();
 
   runApp(
     EasyLocalization(
@@ -86,10 +87,10 @@ void _initService() {
     ),
     foregroundTaskOptions: ForegroundTaskOptions(
       eventAction: ForegroundTaskEventAction.repeat(1000),
-      autoRunOnBoot: true,
-      autoRunOnMyPackageReplaced: true,
+      autoRunOnBoot: false,
+      autoRunOnMyPackageReplaced: false,
       allowWakeLock: true,
-      allowWifiLock: true,
+      allowWifiLock: false,
     ),
   );
 }

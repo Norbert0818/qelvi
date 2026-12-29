@@ -40,13 +40,7 @@ class _TripRowsEditorPageState extends State<TripRowsEditorPage> {
     wrappedRows = widget.daySheet.rows.map((r) {
       return _RowWrapper(
         key: UniqueKey(),
-        row: TripRow(
-          departurePlace: r.departurePlace,
-          departureTime: r.departureTime,
-          arrivalPlace: r.arrivalPlace,
-          arrivalTime: r.arrivalTime,
-          km: r.km,
-        ),
+        row: TripRow.fromJson(r.toJson()),
       );
     }).toList();
   }
@@ -106,6 +100,7 @@ class _TripRowsEditorPageState extends State<TripRowsEditorPage> {
       driverName: widget.daySheet.driverName,
       eventName: widget.daySheet.eventName,
       isArchived: widget.daySheet.isArchived,
+      startingOdometer: widget.daySheet.startingOdometer,
       rows: updatedRows,
     );
 

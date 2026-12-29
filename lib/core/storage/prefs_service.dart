@@ -8,6 +8,7 @@ class PrefsService {
 
   Future<List<DaySheet>> loadDaySheets() async {
     final prefs = await SharedPreferences.getInstance();
+    await prefs.reload();
     final raw = prefs.getStringList(_daySheetsKey) ?? [];
 
     return raw
@@ -18,6 +19,8 @@ class PrefsService {
   Future<void> saveDaySheets(List<DaySheet> sheets) async {
     final prefs = await SharedPreferences.getInstance();
     final raw = sheets.map((e) => jsonEncode(e.toJson())).toList();
-    await prefs.setStringList(_daySheetsKey, raw);
+    if (!await prefs.setStringList(_daySheetsKey, raw)) {
+      throw StateError('Unable to persist day sheets.');
+    }
   }
 }

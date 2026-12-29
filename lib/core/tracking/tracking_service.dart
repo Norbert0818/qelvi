@@ -1,5 +1,8 @@
 // lib/core/tracking/tracking_service.dart
 import 'dart:io';
+import 'dart:convert';
+import 'location_recorder.dart';
+import 'tracking_store.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:geolocator/geolocator.dart';
@@ -21,6 +24,9 @@ class TrackingSnapshot {
   final DateTime? endTime;
   final String? startAddress;
   final String? endAddress;
+  final bool gpsWaiting;
+  final bool interrupted;
+  final int gpsGaps;
 
   const TrackingSnapshot({
     required this.isTracking,
@@ -30,6 +36,9 @@ class TrackingSnapshot {
     this.endTime,
     this.startAddress,
     this.endAddress,
+    this.gpsWaiting = false,
+    this.interrupted = false,
+    this.gpsGaps = 0,
   });
 
   TrackingSnapshot copyWith({
@@ -40,6 +49,9 @@ class TrackingSnapshot {
     DateTime? endTime,
     String? startAddress,
     String? endAddress,
+    bool? gpsWaiting,
+    bool? interrupted,
+    int? gpsGaps,
   }) {
     return TrackingSnapshot(
       isTracking: isTracking ?? this.isTracking,
@@ -49,6 +61,9 @@ class TrackingSnapshot {
       endTime: endTime ?? this.endTime,
       startAddress: startAddress ?? this.startAddress,
       endAddress: endAddress ?? this.endAddress,
+      gpsWaiting: gpsWaiting ?? this.gpsWaiting,
+      interrupted: interrupted ?? this.interrupted,
+      gpsGaps: gpsGaps ?? this.gpsGaps,
     );
   }
 
@@ -74,39 +89,13 @@ class TrackingStopResult {
 class TrackingService {
   final AddressService _addressService;
   final PrefsService _prefsService = PrefsService();
+  final TrackingStore _store = TrackingStore();
+  final LocationRecorder _iosRecorder = LocationRecorder();
+  bool _busy = false;
+  bool _importing = false;
+  bool _resuming = false;
 
   TrackingService(this._addressService);
-
-  static const _startAddressKey = 'start_address';
-  static const _startTimeKey = 'start_time';
-  static const _distanceKmKey = 'distance_km';
-  static const _totalDistanceLegacyKey = 'total_distance';
-
-  // --- ÚJ: Platform-specifikus GPS beállítások (iOS leállás és pontatlanság ellen) ---
-  LocationSettings _getPlatformLocationSettings() {
-    if (defaultTargetPlatform == TargetPlatform.iOS || defaultTargetPlatform == TargetPlatform.macOS) {
-      return AppleSettings(
-        accuracy: LocationAccuracy.bestForNavigation,
-        activityType: ActivityType.automotiveNavigation,
-        distanceFilter: 5,
-        allowBackgroundLocationUpdates: true,
-        showBackgroundLocationIndicator: true,
-        pauseLocationUpdatesAutomatically: false,
-      );
-    } else if (defaultTargetPlatform == TargetPlatform.android) {
-      return AndroidSettings(
-        accuracy: LocationAccuracy.bestForNavigation,
-        distanceFilter: 5,
-        forceLocationManager: false,
-        intervalDuration: const Duration(seconds: 2),
-      );
-    } else {
-      return const LocationSettings(
-        accuracy: LocationAccuracy.bestForNavigation,
-        distanceFilter: 5,
-      );
-    }
-  }
 
   Future<bool> ensurePermissions() async {
     bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
@@ -114,7 +103,7 @@ class TrackingService {
       return false;
     }
 
-    if (await Permission.notification.isDenied) {
+    if (Platform.isAndroid && await Permission.notification.isDenied) {
       await Permission.notification.request();
     }
 
@@ -159,234 +148,237 @@ class TrackingService {
     return true;
   }
 
-  Future<bool> isRunning() async {
-    return FlutterForegroundTask.isRunningService;
+
+  Future<bool> isRunning() async => await _store.active() != null;
+
+  Future<Map<String, Object?>> _metadata() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.reload();
+    return {
+      'vehicleType': prefs.getString('default_vehicle_type') ?? '',
+      'fuelType': prefs.getString('default_fuel_type') ?? '',
+      'carNumber': prefs.getString('default_car_number') ?? '',
+      'driverName': prefs.getString('default_driver_name') ?? '',
+      'eventName': prefs.getString('active_event_name') ?? '',
+      'startingOdometer': prefs.getInt('default_starting_odometer') ?? 0,
+    };
   }
 
+  /// Migrate an unfinished trip from the previous release, without resetting km.
+  Future<void> _migrateLegacy() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.reload();
+    final raw = prefs.getString('start_time');
+    final start = raw == null ? null : DateTime.tryParse(raw);
+    if (start == null) return;
+    if (await _store.active() == null) {
+      final km = prefs.getDouble('distance_km') ??
+          (prefs.getDouble('total_distance') ?? 0) / 1000;
+      if (Platform.isAndroid && await FlutterForegroundTask.isRunningService) {
+        await FlutterForegroundTask.stopService();
+      }
+      await _store.begin(start, await _metadata(), meters: km * 1000,
+          legacyAddress: prefs.getString('start_address'));
+    }
+    await prefs.remove('start_time');
+    await prefs.remove('start_address');
+    await prefs.remove('distance_km');
+    await prefs.remove('total_distance');
+  }
+
+  Future<void> _startEngine(String id) async {
+    if (Platform.isIOS) {
+      await _iosRecorder.start(id);
+    } else if (Platform.isAndroid) {
+      if (!await FlutterForegroundTask.isRunningService) {
+        final result = await FlutterForegroundTask.startService(
+          notificationTitle: 'Qelvi GPS Tracking',
+          notificationText: 'GPS …',
+          notificationButtons: [NotificationButton(id: 'stop', text: tr('stop'))],
+          callback: startCallback,
+        );
+        if (result is! ServiceRequestSuccess) {
+          throw Exception('${tr('err_start_service')}: $result');
+        }
+      }
+    } else {
+      throw UnsupportedError('GPS tracking is supported on Android and iOS.');
+    }
+  }
+
+  Future<bool> _engineRunning() async =>
+      Platform.isIOS ? _iosRecorder.isSubscribed :
+      Platform.isAndroid ? await FlutterForegroundTask.isRunningService : false;
+
   Future<TrackingStartResult> startTrip({bool isBackground = false}) async {
-    if (!isBackground) {
-      final ok = await ensurePermissions();
-      if (!ok) {
+    if (_busy || _resuming) throw StateError('Tracking action already in progress.');
+    _busy = true;
+    String? id;
+    try {
+      if (!isBackground && !await ensurePermissions()) {
         throw Exception(tr('err_location_permission'));
       }
+      await _migrateLegacy();
+      await importCompletedTrips();
+      if (await isRunning()) throw Exception(tr('err_already_started'));
+      // Read settings first; START doesn't request a position or a street address.
+      final metadata = await _metadata();
+      final start = DateTime.now();
+      id = await _store.begin(start, metadata);
+      await _startEngine(id);
+      final row = await _store.find(id);
+      if (row == null) throw StateError('Tracking journal unavailable.');
+      return TrackingStartResult(_snapshot(row, engineRunning: true));
+    } catch (_) {
+      if (id != null) {
+        // Preserve any already recorded data. Otherwise roll back a failed START.
+        await _store.abortUnstarted(id);
+      }
+      rethrow;
+    } finally {
+      _busy = false;
     }
-
-    final alreadyRunning = await isRunning();
-    if (alreadyRunning) {
-      throw Exception(tr('err_already_started'));
-    }
-
-    Position? pos;
-    try {
-      pos = await Geolocator.getCurrentPosition(
-        locationSettings: _getPlatformLocationSettings(),
-      );
-    } catch (e) {
-      pos = await Geolocator.getLastKnownPosition();
-    }
-
-    String startAddress = tr('unknown_location');
-    if (pos != null) {
-      startAddress = await _addressService.resolveAddress(pos);
-    }
-
-    final startTime = DateTime.now();
-
-    final serviceResult = await FlutterForegroundTask.startService(
-      notificationTitle: 'Qelvi GPS Tracking',
-      notificationText: '0 km tracked',
-      callback: startCallback,
-    );
-
-    if (serviceResult is! ServiceRequestSuccess) {
-      throw Exception('${tr('err_start_service')}: $serviceResult');
-    }
-
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_startAddressKey, startAddress);
-    await prefs.setString(_startTimeKey, startTime.toIso8601String());
-    await prefs.setDouble(_distanceKmKey, 0.0);
-
-    final snapshot = TrackingSnapshot(
-      isTracking: true,
-      distanceKm: 0.0,
-      elapsed: '00:00:00',
-      startTime: startTime,
-      startAddress: startAddress,
-      endTime: null,
-      endAddress: null,
-    );
-
-    return TrackingStartResult(snapshot);
   }
 
   Future<TrackingStopResult> stopAndSaveTrip() async {
-    final running = await isRunning();
-    if (!running) {
-      throw Exception(tr('err_not_running'));
-    }
-
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.reload();
-
-    final savedStartTimeRaw = prefs.getString(_startTimeKey);
-    final savedStartAddress = prefs.getString(_startAddressKey);
-
-    // Felfelé kerekítés a mért útra
-    final savedDistanceKm = (prefs.getDouble(_distanceKmKey) ?? 0.0).ceilToDouble();
-
-    await FlutterForegroundTask.stopService();
-
-    Position? pos;
+    if (_busy || _resuming) throw StateError('Tracking action already in progress.');
+    _busy = true;
+    final end = DateTime.now();
     try {
-      pos = await Geolocator.getCurrentPosition(
-        locationSettings: _getPlatformLocationSettings(),
-      );
-    } catch (e) {
-      pos = await Geolocator.getLastKnownPosition();
-    }
-
-    String endAddress = tr('unknown_location');
-    if (pos != null) {
-      endAddress = await _addressService.resolveAddress(pos);
-    }
-
-    final endTime = DateTime.now();
-    final startTime = savedStartTimeRaw != null ? DateTime.tryParse(savedStartTimeRaw) : null;
-    final elapsed = startTime != null ? _formatDuration(endTime.difference(startTime)) : '00:00:00';
-
-    final todayStr = _formatDate(endTime);
-
-    final defaultVehicleType = prefs.getString('default_vehicle_type') ?? '';
-    final defaultFuelType = prefs.getString('default_fuel_type') ?? '';
-    final defaultCarNumber = prefs.getString('default_car_number') ?? '';
-    final defaultDriverName = prefs.getString('default_driver_name') ?? '';
-    final activeEventName = prefs.getString('active_event_name') ?? '';
-
-    List<DaySheet> allSheets = await _prefsService.loadDaySheets();
-
-    int sheetIndex = allSheets.indexWhere((s) =>
-    s.date == todayStr &&
-        s.carNumber == defaultCarNumber &&
-        s.eventName == activeEventName &&
-        !s.isArchived
-    );
-
-    DaySheet activeSheet;
-    if (sheetIndex >= 0) {
-      activeSheet = allSheets[sheetIndex];
-    } else {
-      int calculatedOdo = prefs.getInt('default_starting_odometer') ?? 0;
-
-      final carSheets = allSheets.where((s) => s.carNumber == defaultCarNumber).toList();
-      if (carSheets.isNotEmpty) {
-        carSheets.sort((a, b) {
-          try {
-            final pA = a.date.split('.');
-            final pB = b.date.split('.');
-            final dA = DateTime(int.parse(pA[2]), int.parse(pA[1]), int.parse(pA[0]));
-            final dB = DateTime(int.parse(pB[2]), int.parse(pB[1]), int.parse(pB[0]));
-            return dB.compareTo(dA);
-          } catch (_) { return 0; }
-        });
-
-        final lastSheet = carSheets.first;
-        if (lastSheet.startingOdometer > 0) {
-          // --- JAVÍTVA: Itt is .ceil() kerekítést használunk egységesen! ---
-          calculatedOdo = lastSheet.startingOdometer + lastSheet.totalKm.ceil();
-        } else {
-          calculatedOdo = prefs.getInt('default_starting_odometer') ?? 0;
-        }
+      final active = await _store.active();
+      Map<String, Object?>? finished;
+      if (active != null) {
+        finished = await _store.finish(active['id'] as String, end);
+      } else {
+        final queued = await _store.completed();
+        if (queued.isNotEmpty) finished = queued.last;
       }
+      if (finished == null) throw Exception(tr('err_not_running'));
 
-      activeSheet = DaySheet(
-        id: DateTime.now().millisecondsSinceEpoch,
-        vehicleType: defaultVehicleType,
-        fuelType: defaultFuelType,
-        date: todayStr,
-        carNumber: defaultCarNumber,
-        driverName: defaultDriverName,
-        eventName: activeEventName,
-        startingOdometer: calculatedOdo,
-        rows: [],
-      );
-      allSheets.insert(0, activeSheet);
+      // The end time + distance are committed before shutting down the service.
+      await _iosRecorder.stop();
+      if (Platform.isAndroid && await FlutterForegroundTask.isRunningService) {
+        await FlutterForegroundTask.stopService();
+      }
+      await importCompletedTrips();
+      return TrackingStopResult(_snapshot(finished, engineRunning: false));
+    } finally {
+      _busy = false;
     }
-
-    activeSheet.rows.add(
-      TripRow(
-        departurePlace: savedStartAddress ?? '',
-        departureTime: _formatTime(startTime),
-        arrivalPlace: endAddress,
-        arrivalTime: _formatTime(endTime),
-        km: savedDistanceKm,
-      ),
-    );
-
-    await _prefsService.saveDaySheets(allSheets);
-
-    await prefs.remove(_startAddressKey);
-    await prefs.remove(_startTimeKey);
-    await prefs.remove(_distanceKmKey);
-    await prefs.remove(_totalDistanceLegacyKey);
-
-    return TrackingStopResult(
-      TrackingSnapshot(
-        isTracking: false,
-        distanceKm: savedDistanceKm,
-        elapsed: elapsed,
-        startTime: startTime,
-        startAddress: savedStartAddress,
-        endTime: endTime,
-        endAddress: endAddress,
-      ),
-    );
   }
 
-  Future<TrackingSnapshot> restoreState() async {
-    final prefs = await SharedPreferences.getInstance();
+  /// Import stopped sessions in the app isolate, so notification STOP doesn't
+  /// overwrite a concurrently edited page. A stable trackingId prevents doubles.
+  Future<bool> importCompletedTrips() async {
+    if (_importing) return false;
+    _importing = true;
+    try {
+      final pending = await _store.completed();
+      if (pending.isEmpty) return false;
+      final sheets = await _prefsService.loadDaySheets();
+      for (final row in pending) {
+        final id = row['id'] as String;
+        if (sheets.any((s) => s.rows.any((r) => r.trackingId == id))) continue;
+        final meta = Map<String, dynamic>.from(jsonDecode(row['metadata'] as String) as Map);
+        final start = DateTime.fromMillisecondsSinceEpoch(row['start_ms'] as int);
+        final end = DateTime.fromMillisecondsSinceEpoch(row['end_ms'] as int);
+        final day = _formatDate(end);
+        final car = meta['carNumber'] as String? ?? '';
+        final event = meta['eventName'] as String? ?? '';
+        final ix = sheets.indexWhere((s) =>
+        s.date == day && s.carNumber == car && s.eventName == event && !s.isArchived);
+        late DaySheet sheet;
+        if (ix >= 0) {
+          sheet = sheets[ix];
+        } else {
+          int odo = (meta['startingOdometer'] as num?)?.toInt() ?? 0;
+          final prior = sheets.where((s) => s.carNumber == car).toList();
+          prior.sort((a,b) => _sheetDate(b.date).compareTo(_sheetDate(a.date)));
+          if (prior.isNotEmpty && prior.first.startingOdometer > 0) {
+            odo = prior.first.startingOdometer + prior.first.totalKm.ceil();
+          }
+          sheet = DaySheet(
+            id: DateTime.now().microsecondsSinceEpoch,
+            vehicleType: meta['vehicleType'] as String? ?? '',
+            fuelType: meta['fuelType'] as String? ?? '',
+            date: day, carNumber: car,
+            driverName: meta['driverName'] as String? ?? '',
+            eventName: event, startingOdometer: odo, rows: [],
+          );
+          sheets.insert(0, sheet);
+        }
+        final first = TrackingStore.endpoint(row, 'first');
+        final last = TrackingStore.endpoint(row, 'last');
+        final legacy = row['legacy_address'] as String?;
+        sheet.rows.add(TripRow(
+          departurePlace: legacy ?? first ?? tr('unknown_location'),
+          departureTime: _formatTime(start),
+          arrivalPlace: last ?? tr('unknown_location'),
+          arrivalTime: _formatTime(end),
+          // Retain Qelvi's existing whole-kilometre rounding for the sheet.
+          km: ((row['meters'] as num) / 1000).ceilToDouble(),
+          trackingId: id,
+          gpsStart: first, gpsEnd: last,
+          gpsStartAccuracy: (row['first_acc'] as num?)?.toDouble(),
+          gpsEndAccuracy: (row['last_acc'] as num?)?.toDouble(),
+          gpsGaps: row['gaps'] as int,
+          startAddressPending: legacy == null && first != null,
+          endAddressPending: last != null,
+        ));
+      }
+      await _prefsService.saveDaySheets(sheets);
+      for (final row in pending) {
+        await _store.removeImported(row['id'] as String);
+      }
+      return true;
+    } finally {
+      _importing = false;
+    }
+  }
 
-    final savedStartAddress = prefs.getString(_startAddressKey);
-    final savedStartTimeRaw = prefs.getString(_startTimeKey);
-    final savedDistanceKm = prefs.getDouble(_distanceKmKey);
-    final savedLegacyMeters = prefs.getDouble(_totalDistanceLegacyKey);
+  Future<TrackingSnapshot> restoreState({bool resume = false}) async {
+    if (resume) await _migrateLegacy();
+    final row = await _store.active();
+    if (row == null) return TrackingSnapshot.empty();
+    if (resume && !_busy && !_resuming && !await _engineRunning()) {
+      _resuming = true;
+      try {
+        if (await hasRequiredPermissions()) await _startEngine(row['id'] as String);
+      } catch (e) {
+        debugPrint('Qelvi tracking resume failed: $e');
+      } finally {
+        _resuming = false;
+      }
+    }
+    return _snapshot(row, engineRunning: await _engineRunning());
+  }
 
-    double km = 0.0;
-    if (savedDistanceKm != null) km = savedDistanceKm;
-    if (savedLegacyMeters != null) km = savedLegacyMeters / 1000.0;
-
-    final running = await isRunning();
-    final startTime =
-    savedStartTimeRaw != null ? DateTime.tryParse(savedStartTimeRaw) : null;
-
-    final elapsed = (running && startTime != null)
-        ? _formatDuration(DateTime.now().difference(startTime))
-        : '00:00:00';
-
+  TrackingSnapshot _snapshot(Map<String, Object?> row, {required bool engineRunning}) {
+    final end = row['end_ms'] as int?;
+    final seen = row['seen_ms'] as int?;
     return TrackingSnapshot(
-      isTracking: running,
-      distanceKm: km,
-      elapsed: elapsed,
-      startTime: startTime,
-      startAddress: savedStartAddress,
-      endTime: null,
-      endAddress: null,
+      isTracking: end == null,
+      distanceKm: (row['meters'] as num) / 1000,
+      elapsed: TrackingStore.elapsed(row),
+      startTime: DateTime.fromMillisecondsSinceEpoch(row['start_ms'] as int),
+      endTime: end == null ? null : DateTime.fromMillisecondsSinceEpoch(end),
+      startAddress: (row['legacy_address'] as String?) ?? TrackingStore.endpoint(row, 'first'),
+      endAddress: end == null ? null : TrackingStore.endpoint(row, 'last'),
+      gpsWaiting: end == null && (seen == null || DateTime.now().millisecondsSinceEpoch - seen > 15000),
+      interrupted: end == null && !engineRunning,
+      gpsGaps: row['gaps'] as int,
     );
   }
 
-  String _formatDate(DateTime d) {
-    return '${d.day.toString().padLeft(2, '0')}.${d.month.toString().padLeft(2, '0')}.${d.year}';
+  DateTime _sheetDate(String text) {
+    final p = text.split('.');
+    if (p.length != 3) return DateTime(1970);
+    return DateTime(int.tryParse(p[2]) ?? 1970, int.tryParse(p[1]) ?? 1, int.tryParse(p[0]) ?? 1);
   }
 
-  String _formatTime(DateTime? d) {
-    if (d == null) return '';
-    return '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
-  }
+  String _formatDate(DateTime d) =>
+      '${d.day.toString().padLeft(2, '0')}.${d.month.toString().padLeft(2, '0')}.${d.year}';
 
-  String _formatDuration(Duration d) {
-    final h = d.inHours.toString().padLeft(2, '0');
-    final m = (d.inMinutes % 60).toString().padLeft(2, '0');
-    final s = (d.inSeconds % 60).toString().padLeft(2, '0');
-    return '$h:$m:$s';
-  }
+  String _formatTime(DateTime d) =>
+      '${d.hour.toString().padLeft(2, '0')}:${d.minute.toString().padLeft(2, '0')}';
 }

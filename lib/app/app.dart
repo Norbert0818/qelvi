@@ -28,7 +28,7 @@ class QelviApp extends StatelessWidget {
       darkTheme: SolarTheme.darkTheme,
       themeMode: SolarTheme.currentThemeMode,
 
-      home: const SheetsPage(),
+      home: SheetsPage(trackingService: trackingService),
     );
   }
 }
