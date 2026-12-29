@@ -4,7 +4,6 @@ import 'package:flutter_dotenv/flutter_dotenv.dart';
 import 'package:geocoding/geocoding.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:http/http.dart' as http;
-import 'package:easy_localization/easy_localization.dart';
 
 class AddressCleaner {
   // --- TELJES ROMÁN ÉS MAGYAR MEGYE LISTA A BIZTOS SZŰRÉSHEZ ---
@@ -39,6 +38,8 @@ class AddressCleaner {
 
   static String clean(String raw, bool showCity) {
     if (raw.trim().isEmpty) return '';
+    // Offline coordinates must survive address cleaning and Excel export intact.
+    if (RegExp(r'^-?\d+\.\d+\s*,\s*-?\d+\.\d+$').hasMatch(raw.trim())) return raw.trim();
     if (raw == 'Unknown location' || raw == 'Locație necunoscută') return raw;
 
     String text = raw.trim();
@@ -46,8 +47,7 @@ class AddressCleaner {
     text = text.replaceAll(RegExp(r'\bBulevardul\b', caseSensitive: false), 'Bd.');
     text = text.replaceAll(RegExp(r'\bBd\.\b', caseSensitive: false), 'Bd.');
 
-    // Feldaraboljuk a vesszőknél
-    List<String> parts = text.split(',').map((e) => e.trim()).where((e) => e.isNotEmpty).toList();
+    List<String> parts = text.split(',').map((e) => e.trim()).toList();
 
     // 1. Kiemelt helyek (Hotel, benzinkút stb.) azonnali visszaadása
     final containsKeywords = [
@@ -79,146 +79,147 @@ class AddressCleaner {
 
     if (parts.isEmpty) return '';
 
-    // 3. Megyék levágása a végéről
-    while (parts.length >= 2 && _isCounty(parts.last)) {
+    // --- ÚJ JAVÍTÁS: Ha a cím végén (a város után) egy megye neve áll (pl. "Sălaj", "Cluj"), levágjuk! ---
+    while (parts.length >= 3 && _isCounty(parts.last)) {
       parts.removeLast();
     }
 
-    // --- ÚJ JAVÍTÁS 4: Házszámok okos összeolvasztása az utcanévvel ---
-    // Ha a következő rész egy házszám (pl. "95A", "nr. 10"), egyesítjük az előzővel vessző nélkül!
-    for (int i = 0; i < parts.length - 1; i++) {
-      final nextPart = parts[i + 1];
-      if (RegExp(r'^((nr\.?\s*)?\d+[a-zA-Z]?(/[a-zA-Z0-9]+)?|f\.?n\.?)$', caseSensitive: false).hasMatch(nextPart)) {
-        final cleanNum = nextPart.replaceAll(RegExp(r'^nr\.?\s*', caseSensitive: false), '');
-        // Csak akkor adjuk hozzá, ha az utca még nem tartalmazza a házszámot a végén
-        if (!parts[i].toLowerCase().endsWith(cleanNum.toLowerCase())) {
-          parts[i] = '${parts[i]} $cleanNum'.trim();
-        }
-        parts.removeAt(i + 1);
-        i--; // Visszalépünk, hátha van még valami
-      }
-    }
-
-    // --- ÚJ JAVÍTÁS 5: Agrésszív duplikáció és rész-szöveg szűrés ---
-    // Kiszedi a "95A"-t, ha már ott van mellette a "Bd. Mihai Viteazul 95A"
+    // Duplikációk kiszűrése (pl. ha a város neve kétszer szerepelne egymás után)
     final deduplicated = <String>[];
-    for (int i = 0; i < parts.length; i++) {
-      final p = parts[i];
-      bool isContained = false;
-      for (int j = 0; j < parts.length; j++) {
-        if (i == j) continue;
-        final other = parts[j];
-        if (other.toLowerCase().contains(p.toLowerCase()) && p.length < other.length) {
-          isContained = true;
-          break;
-        }
-      }
-      if (!isContained) {
-        if (!deduplicated.any((d) => d.toLowerCase() == p.toLowerCase())) {
-          deduplicated.add(p);
-        }
+    for (final p in parts) {
+      if (deduplicated.isEmpty || deduplicated.last.toLowerCase() != p.toLowerCase()) {
+        deduplicated.add(p);
       }
     }
     parts = deduplicated;
 
     if (parts.isEmpty) return '';
 
-    // 6. Megjelenítés szabályozása (Excel vs. UI)
-    // Most már a parts[0] MINDIG tartalmazza a házszámot is, mert összeolvasztottuk!
+    // 3. Megjelenítés szabályozása (Excel vs. UI)
     if (!showCity) {
-      return parts[0]; 
+      bool firstIsStreet = RegExp(r'\d').hasMatch(parts[0]) ||
+          parts[0].toLowerCase().startsWith('str.') ||
+          parts[0].toLowerCase().startsWith('bd.') ||
+          parts[0].toLowerCase().startsWith('calea') ||
+          parts[0].toLowerCase().startsWith('piața') ||
+          parts[0].toLowerCase().startsWith('dn') ||
+          parts[0].toLowerCase().startsWith('dj') ||
+          parts[0].toLowerCase().startsWith('dc');
+
+      if (firstIsStreet) {
+        return parts[0];
+      } else {
+        if (parts.length >= 2) return '${parts[0]}, ${parts[1]}';
+        return parts[0];
+      }
     } else {
+      if (parts.length > 3) return parts.sublist(0, 3).join(', ');
       return parts.join(', ');
     }
   }
 }
 
 class AddressService {
-  Future<String> resolveAddress(Position pos) async {
-    final placeName = await _tryResolvePlaceName(pos);
-    if (placeName != null && placeName.trim().isNotEmpty) {
-      return AddressCleaner.clean(placeName, true);
-    }
+  static const _timeout = Duration(seconds: 5);
 
-    final reverseGeo = await _reverseGeocodeShort(pos);
-    return AddressCleaner.clean(reverseGeo, true);
+  Future<String> resolveAddress(Position pos) async {
+    return await resolveCoordinates(pos.latitude, pos.longitude, accuracy: pos.accuracy)
+        ?? '${pos.latitude.toStringAsFixed(6)}, ${pos.longitude.toStringAsFixed(6)}';
   }
 
-  Future<String?> _tryResolvePlaceName(Position pos) async {
-    final apiKey = dotenv.env['GOOGLE_MAPS_API_KEY'] ?? '';
-    if (apiKey.isEmpty) return null;
+  /// A failed lookup isn't a trip failure. Null means "leave this pending".
+  /// Coordinates, not a nearby place search, determine the address.
+  Future<String?> resolveCoordinates(double lat, double lon, {double? accuracy}) async {
+    if (!lat.isFinite || !lon.isFinite || lat.abs() > 90 || lon.abs() > 180) return null;
+    // Without reliable position accuracy never assert a particular house number.
+    final exact = accuracy != null && accuracy.isFinite && accuracy > 0 && accuracy <= 15;
+    final native = await _nativeAddress(lat, lon, exact);
+    if (native != null) return native;
+    return _googleAddress(lat, lon, exact);
+  }
 
-    final url =
-        'https://maps.googleapis.com/maps/api/place/nearbysearch/json'
-        '?location=${pos.latitude},${pos.longitude}'
-        '&radius=60'
-        '&key=$apiKey';
+  String? _format(String street, String house, String town, bool exact) {
+    street = street.trim();
+    house = house.trim();
+    town = town.trim();
+    if (street.isEmpty) return null;
+    final alreadyIncludesNumber = house.isNotEmpty &&
+        street.toLowerCase().endsWith(' ${house.toLowerCase()}');
+    if (!exact && alreadyIncludesNumber) {
+      street = street.substring(0, street.length - house.length).trim();
+    }
+    final streetFull = exact && house.isNotEmpty && !alreadyIncludesNumber
+        ? '$street $house' : street;
+    final cleaned = AddressCleaner.clean(
+      [streetFull, if (town.isNotEmpty && town.toLowerCase() != street.toLowerCase()) town].join(', '),
+      true,
+    );
+    if (cleaned.isEmpty) return null;
+    return exact ? cleaned : '~ $cleaned';
+  }
 
+  Future<String?> _nativeAddress(double lat, double lon, bool exact) async {
     try {
-      final response = await http.get(Uri.parse(url));
-      if (response.statusCode != 200) return null;
-
-      final data = jsonDecode(response.body) as Map<String, dynamic>;
-      final results = (data['results'] as List?) ?? [];
-
-      for (final item in results) {
-        final place = Map<String, dynamic>.from(item as Map);
-        final types = ((place['types'] as List?) ?? []).cast<String>();
-        final rawName = (place['name'] as String?)?.trim() ?? '';
-        final name = rawName.toLowerCase();
-
-        final isPreferredPlace =
-            types.contains('lodging') ||
-                types.contains('gas_station') ||
-                types.contains('airport') ||
-                types.contains('hotel') ||
-                name.contains('hotel') ||
-                name.contains('omv') ||
-                name.contains('pensiune') ||
-                name.contains('motel') ||
-                name.contains('airport');
-
-        if (isPreferredPlace && rawName.isNotEmpty) {
-          return rawName;
-        }
+      final places = await placemarkFromCoordinates(lat, lon).timeout(_timeout);
+      for (final p in places) {
+        final street = (p.thoroughfare ?? '').trim();
+        final house = (p.subThoroughfare ?? '').trim();
+        final town = (p.locality ?? '').trim().isNotEmpty
+            ? p.locality!.trim() : (p.subAdministrativeArea ?? '').trim();
+        // Prefer thoroughfare, not a POI name or the entire formatted address.
+        final result = _format(street, house, town, exact);
+        if (result != null) return result;
       }
     } catch (_) {
-      return null;
+      // No network / native geocoder unavailable: retry later.
     }
-
     return null;
   }
 
-  Future<String> _reverseGeocodeShort(Position pos) async {
+  Future<String?> _googleAddress(double lat, double lon, bool exact) async {
+    final apiKey = dotenv.env['GOOGLE_MAPS_API_KEY'] ?? '';
+    if (apiKey.isEmpty) return null;
     try {
-      final placemarks = await placemarkFromCoordinates(
-        pos.latitude,
-        pos.longitude,
-      );
-
-      if (placemarks.isEmpty) return 'unknown_location'.tr();
-
-      final placemark = placemarks.first;
-
-      // Egyszerűen csak kinyerjük az alapadatokat, a tisztító majd elvégzi a varázslatot
-      String streetName = (placemark.thoroughfare ?? '').trim();
-      if (streetName.isEmpty) streetName = (placemark.street ?? '').trim();
-      
-      final houseNumber = (placemark.subThoroughfare ?? '').trim();
-      final city = (placemark.locality ?? '').trim();
-
-      List<String> combined = [];
-      if (streetName.isNotEmpty) combined.add(streetName);
-      if (houseNumber.isNotEmpty) combined.add(houseNumber);
-      if (city.isNotEmpty) combined.add(city);
-
-      if (combined.isNotEmpty) {
-        return combined.join(', ');
+      final uri = Uri.https('maps.googleapis.com', '/maps/api/geocode/json', {
+        'latlng': '$lat,$lon', 'key': apiKey,
+        'language': 'ro',
+      });
+      final response = await http.get(uri).timeout(_timeout);
+      if (response.statusCode != 200) return null;
+      final data = jsonDecode(response.body) as Map<String, dynamic>;
+      if (data['status'] != 'OK') return null;
+      final results = (data['results'] as List?) ?? [];
+      for (final value in results) {
+        final result = Map<String, dynamic>.from(value as Map);
+        final components = ((result['address_components'] as List?) ?? []);
+        String component(String type) {
+          for (final value in components) {
+            final c = Map<String, dynamic>.from(value as Map);
+            if ((c['types'] as List? ?? []).contains(type)) {
+              return (c['long_name'] as String? ?? '').trim();
+            }
+          }
+          return '';
+        }
+        final street = component('route');
+        final number = component('street_number');
+        final locality = component('locality');
+        final town = locality.isNotEmpty ? locality : component('postal_town');
+        final geometry = result['geometry'] as Map?;
+        final location = geometry?['location'] as Map?;
+        final resultLat = (location?['lat'] as num?)?.toDouble();
+        final resultLon = (location?['lng'] as num?)?.toDouble();
+        final close = resultLat != null && resultLon != null &&
+            Geolocator.distanceBetween(lat, lon, resultLat, resultLon) <= 35;
+        final precise = exact && close && result['partial_match'] != true &&
+            geometry?['location_type'] == 'ROOFTOP';
+        // Never use a house number from a distant/approximate result.
+        final label = _format(street, precise ? number : '', town, precise);
+        if (label != null) return label;
       }
-
-      return 'unknown_location'.tr();
     } catch (_) {
-      return 'unknown_location'.tr();
+      // API not enabled, offline, timeout, etc. Preserve coordinates.
     }
+    return null;
   }
 }

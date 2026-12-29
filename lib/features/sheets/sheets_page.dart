@@ -67,6 +67,8 @@ class _SheetsPageState extends State<SheetsPage> with WidgetsBindingObserver {
   bool _refreshingTracking = false;
   bool _foreground = true;
   DateTime? _lastRecoveryAttempt;
+  DateTime? _nextAddressRetry;
+  bool _addressRetryRunning = false;
 
   @override
   void initState() {
@@ -86,7 +88,10 @@ class _SheetsPageState extends State<SheetsPage> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _foreground = state == AppLifecycleState.resumed;
-    if (_foreground) unawaited(_refreshTracking(resume: true));
+    if (_foreground) {
+      _nextAddressRetry = null;
+      unawaited(_refreshTracking(resume: true));
+    }
   }
 
   Future<void> _refreshTracking({bool resume = false, bool initial = false}) async {
@@ -110,11 +115,32 @@ class _SheetsPageState extends State<SheetsPage> with WidgetsBindingObserver {
         imported = await _trackingService.importCompletedTrips();
       }
       if (initial || imported) await _loadData();
+      if (imported) _nextAddressRetry = null;
+      if (mounted && !_addressRetryRunning &&
+          (_nextAddressRetry == null || !DateTime.now().isBefore(_nextAddressRetry!))) {
+        unawaited(_retryAddress());
+      }
     } catch (e) {
       debugPrint('Qelvi tracking refresh: $e');
       if (initial) await _loadData();
     } finally {
       _refreshingTracking = false;
+    }
+  }
+
+  bool _canApplyAddress() => mounted && _foreground && !_isBusy &&
+      selectedTab == 0 && (ModalRoute.of(context)?.isCurrent ?? false);
+
+  Future<void> _retryAddress() async {
+    if (_addressRetryRunning || !_canApplyAddress()) return;
+    _addressRetryRunning = true;
+    try {
+      final changed = await _trackingService.resolvePendingAddress(canApply: _canApplyAddress);
+      // Successful requests process the next entry soon; offline failures back off.
+      _nextAddressRetry = DateTime.now().add(Duration(seconds: changed ? 3 : 45));
+      if (changed && _canApplyAddress()) await _loadData();
+    } finally {
+      _addressRetryRunning = false;
     }
   }
 
@@ -368,6 +394,7 @@ class _SheetsPageState extends State<SheetsPage> with WidgetsBindingObserver {
       });
 
       await _loadData();
+      _nextAddressRetry = null;
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('tracking_stopped'.tr())),

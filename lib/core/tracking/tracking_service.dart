@@ -94,6 +94,7 @@ class TrackingService {
   bool _busy = false;
   bool _importing = false;
   bool _resuming = false;
+  bool _resolvingAddresses = false;
 
   TrackingService(this._addressService);
 
@@ -333,6 +334,65 @@ class TrackingService {
       return true;
     } finally {
       _importing = false;
+    }
+  }
+
+  /// Resolve one pending endpoint at a time, outside the GPS/START/STOP path.
+  /// If the user opens an editor during the request, leave it queued.
+  Future<bool> resolvePendingAddress({required bool Function() canApply}) async {
+    if (_resolvingAddresses || _busy || _importing || !canApply()) return false;
+    _resolvingAddresses = true;
+    try {
+      final sheets = await _prefsService.loadDaySheets();
+      for (final sheet in sheets) {
+        for (final row in sheet.rows) {
+          if (row.trackingId == null) continue;
+          for (final start in [true, false]) {
+            final pending = start ? row.startAddressPending : row.endAddressPending;
+            final coordinates = start ? row.gpsStart : row.gpsEnd;
+            final shown = start ? row.departurePlace : row.arrivalPlace;
+            if (!pending || coordinates == null || shown != coordinates) continue;
+            final parts = coordinates.split(',');
+            if (parts.length != 2) continue;
+            final lat = double.tryParse(parts[0].trim());
+            final lon = double.tryParse(parts[1].trim());
+            if (lat == null || lon == null) continue;
+            final label = await _addressService.resolveCoordinates(
+              lat, lon, accuracy: start ? row.gpsStartAccuracy : row.gpsEndAccuracy,
+            );
+            if (label == null || !canApply() || _busy || _importing) return false;
+
+            // Re-read after the network round trip; never overwrite a manual edit.
+            final fresh = await _prefsService.loadDaySheets();
+            if (!canApply() || _busy || _importing) return false;
+            for (final freshSheet in fresh) {
+              for (final r in freshSheet.rows) {
+                if (r.trackingId != row.trackingId) continue;
+                if (start && r.startAddressPending && r.departurePlace == coordinates &&
+                    r.gpsStart == coordinates) {
+                  r.departurePlace = label;
+                  r.startAddressPending = false;
+                } else if (!start && r.endAddressPending && r.arrivalPlace == coordinates &&
+                    r.gpsEnd == coordinates) {
+                  r.arrivalPlace = label;
+                  r.endAddressPending = false;
+                } else {
+                  return false;
+                }
+                await _prefsService.saveDaySheets(fresh);
+                return true;
+              }
+            }
+            return false;
+          }
+        }
+      }
+      return false;
+    } catch (e) {
+      debugPrint('Qelvi address retry: $e');
+      return false;
+    } finally {
+      _resolvingAddresses = false;
     }
   }
 

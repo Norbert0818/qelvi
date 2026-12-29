@@ -79,6 +79,10 @@ class _TripRowsEditorPageState extends State<TripRowsEditorPage> {
 
   void _save() {
     final updatedRows = wrappedRows.map((w) => w.row).toList();
+    for (final row in updatedRows) {
+      if (row.departurePlace != row.gpsStart) row.startAddressPending = false;
+      if (row.arrivalPlace != row.gpsEnd) row.endAddressPending = false;
+    }
 
     // --- ÚJ: Automatikus időrendi rendezés (Reggeltől estig: pl. 08:00 -> 12:20 -> 14:47) ---
     updatedRows.sort((a, b) {
@@ -234,11 +238,14 @@ class _TripRowCardState extends State<_TripRowCard> {
         pos = await Geolocator.getLastKnownPosition();
       }
 
-      if (pos != null) {
+      if (pos != null &&
+          DateTime.now().difference(pos.timestamp).abs() <= const Duration(seconds: 30) &&
+          pos.accuracy > 0 && pos.accuracy <= 50) {
         final addressService = AddressService();
         // A resolveAddress most már a megyéktől megtisztított, gyönyörű címet adja!
         final address = await addressService.resolveAddress(pos);
 
+        if (!mounted) return;
         setState(() {
           ctrl.text = address;
         });
