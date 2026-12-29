@@ -411,6 +411,16 @@ class _SheetsPageState extends State<SheetsPage> with WidgetsBindingObserver {
   }
 
   Future<void> _openEditor([DaySheet? existing]) async {
+    while (_refreshingTracking) {
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+    }
+    if (!mounted) return;
+    if (existing != null) {
+      final id = existing.id;
+      final index = sheets.indexWhere((s) => s.id == id);
+      if (index < 0) return;
+      existing = sheets[index];
+    }
     final now = DateTime.now();
     final todayStr = '${now.day.toString().padLeft(2, '0')}.${now.month.toString().padLeft(2, '0')}.${now.year}';
 
@@ -509,6 +519,10 @@ class _SheetsPageState extends State<SheetsPage> with WidgetsBindingObserver {
   }
 
   Future<void> _deleteSheet(DaySheet sheet) async {
+    while (_refreshingTracking) {
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+    }
+    if (!mounted) return;
     sheets.removeWhere((e) => e.id == sheet.id);
     await _saveSheets();
   }

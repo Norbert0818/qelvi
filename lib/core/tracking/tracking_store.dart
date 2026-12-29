@@ -8,7 +8,14 @@ import 'package:sqflite/sqflite.dart';
 class TrackingStore {
   static Future<Database>? _opening;
 
-  Future<Database> get _db => _opening ??= _open();
+  Future<Database> get _db async {
+    try {
+      return await (_opening ??= _open());
+    } catch (_) {
+      _opening = null;
+      rethrow;
+    }
+  }
 
   static Future<Database> _open() async {
     final path = '${await getDatabasesPath()}/qelvi_tracking.db';

@@ -95,6 +95,7 @@ class TrackingService {
   bool _importing = false;
   bool _resuming = false;
   bool _resolvingAddresses = false;
+  final Map<String, DateTime> _addressBackoff = {};
 
   TrackingService(this._addressService);
 
@@ -121,7 +122,7 @@ class TrackingService {
       return false;
     }
 
-    if (permission == LocationPermission.whileInUse) {
+    if (Platform.isAndroid && permission == LocationPermission.whileInUse) {
       final alwaysStatus = await Permission.locationAlways.request();
       // --- APPLE JAVÍTÁS: Itt sem nyitjuk meg erőszakosan a Settings-et! ---
       if (!alwaysStatus.isGranted) {
@@ -141,7 +142,7 @@ class TrackingService {
       return false;
     }
 
-    if (permission == LocationPermission.whileInUse) {
+    if (Platform.isAndroid && permission == LocationPermission.whileInUse) {
       final alwaysStatus = await Permission.locationAlways.status;
       if (!alwaysStatus.isGranted) return false;
     }
@@ -222,6 +223,14 @@ class TrackingService {
       await _migrateLegacy();
       await importCompletedTrips();
       if (await isRunning()) throw Exception(tr('err_already_started'));
+      // A notification STOP may have committed the previous trip while its
+      // foreground service is still shutting down. Never reuse that service.
+      if (Platform.isAndroid && await FlutterForegroundTask.isRunningService) {
+        final stopped = await FlutterForegroundTask.stopService();
+        if (stopped is! ServiceRequestSuccess || await FlutterForegroundTask.isRunningService) {
+          throw StateError('Previous GPS service is still stopping. Please try again.');
+        }
+      }
       // Read settings first; START doesn't request a position or a street address.
       final metadata = await _metadata();
       final start = DateTime.now();
@@ -320,8 +329,8 @@ class TrackingService {
           km: ((row['meters'] as num) / 1000).ceilToDouble(),
           trackingId: id,
           gpsStart: first, gpsEnd: last,
-          gpsStartAccuracy: (row['first_acc'] as num?)?.toDouble(),
-          gpsEndAccuracy: (row['last_acc'] as num?)?.toDouble(),
+          gpsStartAccuracy: (row['gaps'] as int) > 0 ? null : (row['first_acc'] as num?)?.toDouble(),
+          gpsEndAccuracy: (row['gaps'] as int) > 0 ? null : (row['last_acc'] as num?)?.toDouble(),
           gpsGaps: row['gaps'] as int,
           startAddressPending: legacy == null && first != null,
           endAddressPending: last != null,
@@ -352,6 +361,9 @@ class TrackingService {
             final coordinates = start ? row.gpsStart : row.gpsEnd;
             final shown = start ? row.departurePlace : row.arrivalPlace;
             if (!pending || coordinates == null || shown != coordinates) continue;
+            final key = '${row.trackingId}:${start ? 'start' : 'end'}';
+            final blockedUntil = _addressBackoff[key];
+            if (blockedUntil != null && DateTime.now().isBefore(blockedUntil)) continue;
             final parts = coordinates.split(',');
             if (parts.length != 2) continue;
             final lat = double.tryParse(parts[0].trim());
@@ -360,7 +372,12 @@ class TrackingService {
             final label = await _addressService.resolveCoordinates(
               lat, lon, accuracy: start ? row.gpsStartAccuracy : row.gpsEndAccuracy,
             );
-            if (label == null || !canApply() || _busy || _importing) return false;
+            if (label == null) {
+              _addressBackoff[key] = DateTime.now().add(const Duration(minutes: 3));
+              return false;
+            }
+            if (!canApply() || _busy || _importing) return false;
+            _addressBackoff.remove(key);
 
             // Re-read after the network round trip; never overwrite a manual edit.
             final fresh = await _prefsService.loadDaySheets();

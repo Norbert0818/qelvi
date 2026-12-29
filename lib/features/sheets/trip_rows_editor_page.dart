@@ -337,6 +337,18 @@ class _TripRowCardState extends State<_TripRowCard> {
           children: [
             Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [Row(children: [Container(padding: const EdgeInsets.all(8), decoration: BoxDecoration(color: Colors.blue.shade50, shape: BoxShape.circle), child: Icon(Icons.route, size: 18, color: Colors.blue.shade700)), const SizedBox(width: 12), Text('trip_number'.tr(namedArgs: {'number': (widget.index + 1).toString()}), style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 16))]), IconButton(onPressed: widget.onDelete, icon: const Icon(Icons.delete_outline, color: Colors.redAccent), tooltip: 'delete_row_tooltip'.tr())]),
             const Divider(height: 24),
+            if (widget.row.gpsGaps > 0)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 12),
+                child: Text(
+                  context.locale.languageCode == 'hu'
+                      ? 'Hiányos GPS-mérés – ellenőrizd a távolságot.'
+                      : context.locale.languageCode == 'ro'
+                      ? 'Semnal GPS întrerupt – verifică distanța.'
+                      : 'GPS gaps detected – check the distance.',
+                  style: TextStyle(color: Colors.orange.shade700, fontSize: 12),
+                ),
+              ),
             _buildProTypeAhead(label: 'departure_place'.tr(), icon: Icons.my_location, controller: _depPlaceCtrl, onSaved: (v) => widget.row.departurePlace = v),
             const SizedBox(height: 12),
             TextField(controller: _depTimeCtrl, decoration: _modernInput('departure_time'.tr(), Icons.access_time), readOnly: true, onTap: () => _pickTime(_depTimeCtrl, (v) => widget.row.departureTime = v)),
