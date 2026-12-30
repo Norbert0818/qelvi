@@ -2,7 +2,7 @@ name: qelvi
 description: "A new Flutter project."
 publish_to: 'none' # Remove this line if you wish to publish to pub.dev
 
-version: 1.2.1+16
+version: 1.4.0+19
 
 environment:
   sdk: ^3.11.4
