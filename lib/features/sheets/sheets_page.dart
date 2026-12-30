@@ -69,6 +69,7 @@ class _SheetsPageState extends State<SheetsPage> with WidgetsBindingObserver {
   DateTime? _lastRecoveryAttempt;
   DateTime? _nextAddressRetry;
   bool _addressRetryRunning = false;
+  bool _hasCarPermission = false;
 
   @override
   void initState() {
@@ -103,6 +104,10 @@ class _SheetsPageState extends State<SheetsPage> with WidgetsBindingObserver {
           (_lastRecoveryAttempt == null || now.difference(_lastRecoveryAttempt!) > const Duration(seconds: 15)));
       if (recover) _lastRecoveryAttempt = now;
       final restored = await _trackingService.restoreState(resume: recover);
+      if (Platform.isIOS && recover) {
+        final allowed = await _trackingService.hasCarPermission();
+        if (mounted && _hasCarPermission != allowed) setState(() => _hasCarPermission = allowed);
+      }
       if (!mounted || _isBusy) return;
       if (restored.isTracking || tracking.isTracking || initial) {
         setState(() {
@@ -141,6 +146,41 @@ class _SheetsPageState extends State<SheetsPage> with WidgetsBindingObserver {
       if (changed && _canApplyAddress()) await _loadData();
     } finally {
       _addressRetryRunning = false;
+    }
+  }
+
+  Future<void> _enableCarStart() async {
+    if (!Platform.isIOS) return;
+    final permission = await Geolocator.checkPermission();
+    if (!mounted) return;
+    if (permission == LocationPermission.deniedForever) {
+      _showSettingsDialog();
+      return;
+    }
+    if (permission != LocationPermission.always) {
+      final accepted = await showDialog<bool>(
+        context: context,
+        builder: (ctx) => AlertDialog(
+          title: Text('car_start_permission_title'.tr()),
+          content: Text('car_start_permission_description'.tr()),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text('cancel'.tr())),
+            FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text('continue_btn'.tr())),
+          ],
+        ),
+      );
+      if (accepted != true || !mounted) return;
+      try {
+        if (permission == LocationPermission.denied) {
+          final first = await Geolocator.requestPermission();
+          if (first == LocationPermission.denied || first == LocationPermission.deniedForever) return;
+        }
+        await _trackingService.requestCarPermission();
+        final allowed = await _trackingService.hasCarPermission();
+        if (mounted) setState(() => _hasCarPermission = allowed);
+      } catch (_) {
+        if (mounted) _showSettingsDialog();
+      }
     }
   }
 
@@ -264,6 +304,15 @@ class _SheetsPageState extends State<SheetsPage> with WidgetsBindingObserver {
         );
         loading = false;
       });
+    }
+    if (mounted && Platform.isIOS) {
+      try {
+        await _trackingService.syncNativeSettings(language: context.locale.languageCode);
+        final allowed = await _trackingService.hasCarPermission();
+        if (mounted && _hasCarPermission != allowed) setState(() => _hasCarPermission = allowed);
+      } catch (e) {
+        debugPrint('Qelvi native widget configuration: $e');
+      }
     }
   }
 
@@ -772,6 +821,18 @@ class _SheetsPageState extends State<SheetsPage> with WidgetsBindingObserver {
                     if (tracking.isTracking && !tracking.interrupted) const SizedBox(width: 12, height: 12, child: CircularProgressIndicator(strokeWidth: 2, valueColor: AlwaysStoppedAnimation<Color>(Colors.white))),
                   ],
                 ),
+                if (Platform.isIOS && !_hasCarPermission && !tracking.isTracking)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 6),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: TextButton.icon(
+                        onPressed: _isBusy ? null : _enableCarStart,
+                        icon: const Icon(Icons.directions_car, color: Colors.white, size: 18),
+                        label: Text('car_start_permission_title'.tr(), style: const TextStyle(color: Colors.white)),
+                      ),
+                    ),
+                  ),
                 if (tracking.isTracking && _gpsStatus().isNotEmpty)
                   Padding(
                     padding: const EdgeInsets.only(top: 10),

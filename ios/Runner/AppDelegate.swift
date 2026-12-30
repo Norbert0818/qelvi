@@ -9,6 +9,9 @@ import flutter_foreground_task // Ezt a sort hozzáadjuk
   didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]?
   ) -> Bool {
     GeneratedPluginRegistrant.register(with: self)
+    if let registrar = self.registrar(forPlugin: "QelviNativeTracking") {
+      QelviNativeBridge.register(with: registrar)
+    }
 
     // --- EZT A KÉT SORT HOZZÁADJUK A HÁTTÉRFOLYAMATHOZ ---
     SwiftFlutterForegroundTaskPlugin.setPluginRegistrantCallback(registerPlugins)

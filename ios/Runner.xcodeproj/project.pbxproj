@@ -16,6 +16,18 @@
 		97C146FE1CF9000F007C117D /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FD1CF9000F007C117D /* Assets.xcassets */; };
 		97C147011CF9000F007C117D /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = 97C146FF1CF9000F007C117D /* LaunchScreen.storyboard */; };
 		9BD3EE3E60FB1B90C41BB6A8 /* Pods_Runner.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 9ACAFAF5848076EB24AF6C3D /* Pods_Runner.framework */; };
+		F7326139B267D7384E100FB1 /* QelviJournal.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D8C3C93FA42085375BE6BCF /* QelviJournal.swift */; };
+		21AD5F0745072E7CE30C77B4 /* QelviNativeTracker.swift in Sources */ = {isa = PBXBuildFile; fileRef = B04EA156C91660A4D9D22956 /* QelviNativeTracker.swift */; };
+		6860865A4EF56EB9E45F3AB7 /* QelviNativeBridge.swift in Sources */ = {isa = PBXBuildFile; fileRef = 269426F17ABE011998CA33E5 /* QelviNativeBridge.swift */; };
+		FE1C0900CBF5BB00E9CEC33F /* QelviActivityPublisher.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99800F9138EF344909CA48AB /* QelviActivityPublisher.swift */; };
+		5C00A649812B0AAC6A5BDEC2 /* QelviSharedState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B015C06EE33B1D770B090BA /* QelviSharedState.swift */; };
+		E268B8FBCB735B0621C38D2F /* QelviActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9443E3F6DE50FD7F5584260B /* QelviActivityAttributes.swift */; };
+		B39E6ED7BCC08BFA1D5DD16B /* QelviTripIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E1A74854DC3BB1A225E02EB /* QelviTripIntents.swift */; };
+		FC45232125DE41C52506EFD6 /* QelviSharedState.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B015C06EE33B1D770B090BA /* QelviSharedState.swift */; };
+		1518A738A4D3EAC693F6820A /* QelviActivityAttributes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9443E3F6DE50FD7F5584260B /* QelviActivityAttributes.swift */; };
+		9D17E9674611280292C4125B /* QelviTripIntents.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E1A74854DC3BB1A225E02EB /* QelviTripIntents.swift */; };
+		2922E58E60D1230B37282088 /* QelviWidgets.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0FC8DB3B2AF5DA35D665C6E6 /* QelviWidgets.swift */; };
+		4F27F394FB7A101C44883D96 /* QelviWidget.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = 078F350FE37F1680AA1EB5D4 /* QelviWidget.appex */; settings = {ATTRIBUTES = (RemoveHeadersOnCopy, ); }; };
 /* End PBXBuildFile section */
 
 /* Begin PBXContainerItemProxy section */
@@ -25,6 +37,13 @@
 			proxyType = 1;
 			remoteGlobalIDString = 97C146ED1CF9000F007C117D;
 			remoteInfo = Runner;
+		};
+		34878A3826F980C3734E9295 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = 97C146E61CF9000F007C117D /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = 19D7B4E72583C216496BEEEE;
+			remoteInfo = QelviWidget;
 		};
 /* End PBXContainerItemProxy section */
 
@@ -37,6 +56,15 @@
 			files = (
 			);
 			name = "Embed Frameworks";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		57E0D5BDEB3559972B524A2C /* Embed App Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (4F27F394FB7A101C44883D96 /* QelviWidget.appex in Embed App Extensions */,);
+			name = "Embed App Extensions";
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXCopyFilesBuildPhase section */
@@ -65,6 +93,18 @@
 		9ACAFAF5848076EB24AF6C3D /* Pods_Runner.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_Runner.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		B3F364FCFFAAD78FE85A63A1 /* Pods-RunnerTests.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-RunnerTests.debug.xcconfig"; path = "Target Support Files/Pods-RunnerTests/Pods-RunnerTests.debug.xcconfig"; sourceTree = "<group>"; };
 		EEF8A4715AD941658701874F /* Pods-Runner.debug.xcconfig */ = {isa = PBXFileReference; includeInIndex = 1; lastKnownFileType = text.xcconfig; name = "Pods-Runner.debug.xcconfig"; path = "Target Support Files/Pods-Runner/Pods-Runner.debug.xcconfig"; sourceTree = "<group>"; };
+		3D8C3C93FA42085375BE6BCF /* QelviJournal.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QelviJournal.swift; sourceTree = "<group>"; };
+		B04EA156C91660A4D9D22956 /* QelviNativeTracker.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QelviNativeTracker.swift; sourceTree = "<group>"; };
+		269426F17ABE011998CA33E5 /* QelviNativeBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QelviNativeBridge.swift; sourceTree = "<group>"; };
+		99800F9138EF344909CA48AB /* QelviActivityPublisher.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QelviActivityPublisher.swift; sourceTree = "<group>"; };
+		5B015C06EE33B1D770B090BA /* QelviSharedState.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QelviSharedState.swift; sourceTree = "<group>"; };
+		9443E3F6DE50FD7F5584260B /* QelviActivityAttributes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QelviActivityAttributes.swift; sourceTree = "<group>"; };
+		7E1A74854DC3BB1A225E02EB /* QelviTripIntents.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QelviTripIntents.swift; sourceTree = "<group>"; };
+		0FC8DB3B2AF5DA35D665C6E6 /* QelviWidgets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = QelviWidgets.swift; sourceTree = "<group>"; };
+		B8E2213B0C0C9AFED2FF04F9 /* Runner.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = Runner.entitlements; sourceTree = "<group>"; };
+		EC772525F7FAED23945F4863 /* QelviWidget.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = QelviWidget.entitlements; sourceTree = "<group>"; };
+		B9CA4A7F2EB2D62224FBDC20 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		078F350FE37F1680AA1EB5D4 /* QelviWidget.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = QelviWidget.appex; sourceTree = BUILT_PRODUCTS_DIR; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -82,6 +122,12 @@
 			files = (
 				6F2E40B3B46B9A8BBF2FC47A /* Pods_RunnerTests.framework in Frameworks */,
 			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		A5ECC1BF07F25D219A6683D7 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXFrameworksBuildPhase section */
@@ -124,6 +170,8 @@
 			children = (
 				9740EEB11CF90186004384FC /* Flutter */,
 				97C146F01CF9000F007C117D /* Runner */,
+				E7B8EF0C2555D2DEDC277630 /* QelviShared */,
+				A45759A89A7A8E662E0B1E6D /* QelviWidget */,
 				97C146EF1CF9000F007C117D /* Products */,
 				331C8082294A63A400263BE5 /* RunnerTests */,
 				07D0AABB5254A20992414497 /* Pods */,
@@ -135,6 +183,7 @@
 			isa = PBXGroup;
 			children = (
 				97C146EE1CF9000F007C117D /* Runner.app */,
+				078F350FE37F1680AA1EB5D4 /* QelviWidget.appex */,
 				331C8081294A63A400263BE5 /* RunnerTests.xctest */,
 			);
 			name = Products;
@@ -150,6 +199,11 @@
 				1498D2321E8E86230040F4C2 /* GeneratedPluginRegistrant.h */,
 				1498D2331E8E89220040F4C2 /* GeneratedPluginRegistrant.m */,
 				74858FAE1ED2DC5600515810 /* AppDelegate.swift */,
+				3D8C3C93FA42085375BE6BCF /* QelviJournal.swift */,
+				B04EA156C91660A4D9D22956 /* QelviNativeTracker.swift */,
+				269426F17ABE011998CA33E5 /* QelviNativeBridge.swift */,
+				99800F9138EF344909CA48AB /* QelviActivityPublisher.swift */,
+				B8E2213B0C0C9AFED2FF04F9 /* Runner.entitlements */,
 				74858FAD1ED2DC5600515810 /* Runner-Bridging-Header.h */,
 			);
 			path = Runner;
@@ -162,6 +216,26 @@
 				1A450C86DC20BD0B0068FC26 /* Pods_RunnerTests.framework */,
 			);
 			name = Frameworks;
+			sourceTree = "<group>";
+		};
+		E7B8EF0C2555D2DEDC277630 /* QelviShared */ = {
+			isa = PBXGroup;
+			children = (
+				5B015C06EE33B1D770B090BA /* QelviSharedState.swift */,
+				9443E3F6DE50FD7F5584260B /* QelviActivityAttributes.swift */,
+				7E1A74854DC3BB1A225E02EB /* QelviTripIntents.swift */,
+			);
+			path = QelviShared;
+			sourceTree = "<group>";
+		};
+		A45759A89A7A8E662E0B1E6D /* QelviWidget */ = {
+			isa = PBXGroup;
+			children = (
+				0FC8DB3B2AF5DA35D665C6E6 /* QelviWidgets.swift */,
+				EC772525F7FAED23945F4863 /* QelviWidget.entitlements */,
+				B9CA4A7F2EB2D62224FBDC20 /* Info.plist */,
+			);
+			path = QelviWidget;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -191,6 +265,7 @@
 			buildConfigurationList = 97C147051CF9000F007C117D /* Build configuration list for PBXNativeTarget "Runner" */;
 			buildPhases = (
 				E6C70563320496EE21FE43E9 /* [CP] Check Pods Manifest.lock */,
+				57E0D5BDEB3559972B524A2C /* Embed App Extensions */,
 				9740EEB61CF901F6004384FC /* Run Script */,
 				97C146EA1CF9000F007C117D /* Sources */,
 				97C146EB1CF9000F007C117D /* Frameworks */,
@@ -203,11 +278,27 @@
 			buildRules = (
 			);
 			dependencies = (
+				541552239E9FD48395B18226 /* PBXTargetDependency */,
 			);
 			name = Runner;
 			productName = Runner;
 			productReference = 97C146EE1CF9000F007C117D /* Runner.app */;
 			productType = "com.apple.product-type.application";
+		};
+		19D7B4E72583C216496BEEEE /* QelviWidget */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = 902D6F2F0AD4F0C2CA6C3792 /* Build configuration list for PBXNativeTarget "QelviWidget" */;
+			buildPhases = (
+				83C063461A2E16E7999ADFAB /* Sources */,
+				A5ECC1BF07F25D219A6683D7 /* Frameworks */,
+				21FFE362D78DFB3FD841DFFA /* Resources */,
+			);
+			buildRules = ();
+			dependencies = ();
+			name = QelviWidget;
+			productName = QelviWidget;
+			productReference = 078F350FE37F1680AA1EB5D4 /* QelviWidget.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
 
@@ -219,6 +310,7 @@
 				LastUpgradeCheck = 1510;
 				ORGANIZATIONNAME = "";
 				TargetAttributes = {
+					19D7B4E72583C216496BEEEE = {CreatedOnToolsVersion = 16.0; SystemCapabilities = {com.apple.ApplicationGroups.iOS = {enabled = 1; }; }; };
 					331C8080294A63A400263BE5 = {
 						CreatedOnToolsVersion = 14.0;
 						TestTargetID = 97C146ED1CF9000F007C117D;
@@ -226,6 +318,7 @@
 					97C146ED1CF9000F007C117D = {
 						CreatedOnToolsVersion = 7.3.1;
 						LastSwiftMigration = 1100;
+						SystemCapabilities = {com.apple.ApplicationGroups.iOS = {enabled = 1; }; };
 					};
 				};
 			};
@@ -244,6 +337,7 @@
 			targets = (
 				97C146ED1CF9000F007C117D /* Runner */,
 				331C8080294A63A400263BE5 /* RunnerTests */,
+				19D7B4E72583C216496BEEEE /* QelviWidget */,
 			);
 		};
 /* End PBXProject section */
@@ -265,6 +359,12 @@
 				97C146FE1CF9000F007C117D /* Assets.xcassets in Resources */,
 				97C146FC1CF9000F007C117D /* Main.storyboard in Resources */,
 			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		21FFE362D78DFB3FD841DFFA /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = ();
 			runOnlyForDeploymentPostprocessing = 0;
 		};
 /* End PBXResourcesBuildPhase section */
@@ -395,7 +495,25 @@
 			buildActionMask = 2147483647;
 			files = (
 				74858FAF1ED2DC5600515810 /* AppDelegate.swift in Sources */,
+				F7326139B267D7384E100FB1 /* QelviJournal.swift in Sources */,
+				21AD5F0745072E7CE30C77B4 /* QelviNativeTracker.swift in Sources */,
+				6860865A4EF56EB9E45F3AB7 /* QelviNativeBridge.swift in Sources */,
+				FE1C0900CBF5BB00E9CEC33F /* QelviActivityPublisher.swift in Sources */,
+				5C00A649812B0AAC6A5BDEC2 /* QelviSharedState.swift in Sources */,
+				E268B8FBCB735B0621C38D2F /* QelviActivityAttributes.swift in Sources */,
+				B39E6ED7BCC08BFA1D5DD16B /* QelviTripIntents.swift in Sources */,
 				1498D2341E8E89220040F4C2 /* GeneratedPluginRegistrant.m in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		83C063461A2E16E7999ADFAB /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				2922E58E60D1230B37282088 /* QelviWidgets.swift in Sources */,
+				FC45232125DE41C52506EFD6 /* QelviSharedState.swift in Sources */,
+				1518A738A4D3EAC693F6820A /* QelviActivityAttributes.swift in Sources */,
+				9D17E9674611280292C4125B /* QelviTripIntents.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -406,6 +524,11 @@
 			isa = PBXTargetDependency;
 			target = 97C146ED1CF9000F007C117D /* Runner */;
 			targetProxy = 331C8085294A63A400263BE5 /* PBXContainerItemProxy */;
+		};
+		541552239E9FD48395B18226 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = 19D7B4E72583C216496BEEEE /* QelviWidget */;
+			targetProxy = 34878A3826F980C3734E9295 /* PBXContainerItemProxy */;
 		};
 /* End PBXTargetDependency section */
 
@@ -490,6 +613,9 @@
 				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
 				DEVELOPMENT_TEAM = 67KVSQ3B36;
 				ENABLE_BITCODE = NO;
+				CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;
+				OTHER_LDFLAGS = ("$(inherited)", "-lsqlite3");
+				CODE_SIGN_STYLE = Automatic;
 				INFOPLIST_FILE = Runner/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 14.0;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -674,6 +800,9 @@
 				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
 				DEVELOPMENT_TEAM = 67KVSQ3B36;
 				ENABLE_BITCODE = NO;
+				CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;
+				OTHER_LDFLAGS = ("$(inherited)", "-lsqlite3");
+				CODE_SIGN_STYLE = Automatic;
 				INFOPLIST_FILE = Runner/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 14.0;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -698,6 +827,9 @@
 				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
 				DEVELOPMENT_TEAM = 67KVSQ3B36;
 				ENABLE_BITCODE = NO;
+				CODE_SIGN_ENTITLEMENTS = Runner/Runner.entitlements;
+				OTHER_LDFLAGS = ("$(inherited)", "-lsqlite3");
+				CODE_SIGN_STYLE = Automatic;
 				INFOPLIST_FILE = Runner/Info.plist;
 				IPHONEOS_DEPLOYMENT_TARGET = 14.0;
 				LD_RUNPATH_SEARCH_PATHS = (
@@ -711,6 +843,78 @@
 				VERSIONING_SYSTEM = "apple-generic";
 			};
 			name = Release;
+		};
+		256608B09408BEF08BA5EE2E /* Debug */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 9740EEB31CF90195004384FC /* Generated.xcconfig */;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_ENTITLEMENTS = QelviWidget/QelviWidget.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
+				DEVELOPMENT_TEAM = 67KVSQ3B36;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = QelviWidget/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.2;
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks",);
+				MARKETING_VERSION = "$(FLUTTER_BUILD_NAME)";
+				PRODUCT_BUNDLE_IDENTIFIER = com.solyomnorbert.qelvi.QelviWidget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) QELVI_WIDGET_EXTENSION";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		1A74AE4387B8AED067F5A421 /* Release */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 9740EEB31CF90195004384FC /* Generated.xcconfig */;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_ENTITLEMENTS = QelviWidget/QelviWidget.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
+				DEVELOPMENT_TEAM = 67KVSQ3B36;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = QelviWidget/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.2;
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks",);
+				MARKETING_VERSION = "$(FLUTTER_BUILD_NAME)";
+				PRODUCT_BUNDLE_IDENTIFIER = com.solyomnorbert.qelvi.QelviWidget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) QELVI_WIDGET_EXTENSION";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		A6761571EC00FDF3E47F957D /* Profile */ = {
+			isa = XCBuildConfiguration;
+			baseConfigurationReference = 9740EEB31CF90195004384FC /* Generated.xcconfig */;
+			buildSettings = {
+				APPLICATION_EXTENSION_API_ONLY = YES;
+				CLANG_ENABLE_MODULES = YES;
+				CODE_SIGN_ENTITLEMENTS = QelviWidget/QelviWidget.entitlements;
+				CODE_SIGN_STYLE = Automatic;
+				CURRENT_PROJECT_VERSION = "$(FLUTTER_BUILD_NUMBER)";
+				DEVELOPMENT_TEAM = 67KVSQ3B36;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = QelviWidget/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 16.2;
+				LD_RUNPATH_SEARCH_PATHS = ("$(inherited)", "@executable_path/Frameworks", "@executable_path/../../Frameworks",);
+				MARKETING_VERSION = "$(FLUTTER_BUILD_NAME)";
+				PRODUCT_BUNDLE_IDENTIFIER = com.solyomnorbert.qelvi.QelviWidget;
+				PRODUCT_NAME = "$(TARGET_NAME)";
+				SKIP_INSTALL = YES;
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = "$(inherited) QELVI_WIDGET_EXTENSION";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Profile;
 		};
 /* End XCBuildConfiguration section */
 
@@ -742,6 +946,12 @@
 				97C147071CF9000F007C117D /* Release */,
 				249021D4217E4FDB00AE95B9 /* Profile */,
 			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		902D6F2F0AD4F0C2CA6C3792 /* Build configuration list for PBXNativeTarget "QelviWidget" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (256608B09408BEF08BA5EE2E /* Debug */, 1A74AE4387B8AED067F5A421 /* Release */, A6761571EC00FDF3E47F957D /* Profile */,);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;
 		};

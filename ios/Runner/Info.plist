@@ -29,12 +29,14 @@
 	<key>NSLocalNetworkUsageDescription</key>
 	<string>The app needs local network access to connect to your Qelvi backend during development.</string>
 	<key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-	<string>The app uses your location in the background to track trips and update the tracking notification.</string>
+	<string>Qelvi records your location during active trips, including when the screen is locked. Always access also lets you start a trip from an authorized car or phone widget.</string>
 	<key>NSLocationAlwaysUsageDescription</key>
 	<string>The app uses your location in the background to track trips continuously.</string>
 	<key>NSLocationWhenInUseUsageDescription</key>
 	<string>The app uses your location to start and end trips automatically.</string>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
+	<true/>
+	<key>NSSupportsLiveActivities</key>
 	<true/>
 	<key>UIBackgroundModes</key>
 	<array>

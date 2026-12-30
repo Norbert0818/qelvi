@@ -1,4 +1,6 @@
 {
+  "car_start_permission_title": "CarPlay / widget indítás engedélyezése",
+  "car_start_permission_description": "A widgetből történő háttérindításhoz Mindig helyhozzáférés szükséges. Ez opcionális. A telefonos mérés az alkalmazás használata közbeni engedéllyel is működik. Szükség esetén a Beállításokban állítsd be a Mindig lehetőséget.",
   "settings_title": "Beállítások",
   "trip_details": "Fuvar Adatok",
   "trip_details_desc": "Ezeket az adatokat kötelező kitölteni a mérés megkezdése előtt.",

@@ -1,4 +1,6 @@
 {
+  "car_start_permission_title": "Activează pornirea din CarPlay / widget",
+  "car_start_permission_description": "Pornirea unui traseu din widget, când Qelvi este în fundal, necesită acces permanent la locație. Este opțional. Măsurarea din aplicație funcționează și cu accesul În timpul utilizării. Dacă este necesar, selectează Întotdeauna în Configurări.",
   "settings_title": "Setări",
   "trip_details": "Detalii Cursă",
   "trip_details_desc": "Aceste detalii sunt necesare înainte de a începe monitorizarea.",

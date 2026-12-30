@@ -1,4 +1,6 @@
 {
+  "car_start_permission_title": "Enable CarPlay / widget start",
+  "car_start_permission_description": "Starting a trip from a widget while Qelvi is in the background requires Always location access. This is optional. Regular phone tracking still works with While Using the App access. If requested, choose Always in Settings.",
   "settings_title": "Settings",
   "trip_details": "Trip Details",
   "trip_details_desc": "These details are required before you can start tracking.",

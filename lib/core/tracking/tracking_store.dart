@@ -40,6 +40,9 @@ class TrackingStore {
     });
   }
 
+  /// Open the existing v1.3 journal before handing its path to native iOS.
+  Future<String> databasePath() async => (await _db).path;
+
   Future<Map<String, Object?>?> active() async {
     final rows = await (await _db).query('trips', where: 'end_ms IS NULL', limit: 1);
     return rows.isEmpty ? null : rows.first;

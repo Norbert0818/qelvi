@@ -1,7 +1,7 @@
 // lib/core/tracking/tracking_service.dart
 import 'dart:io';
 import 'dart:convert';
-import 'location_recorder.dart';
+import 'package:flutter/services.dart';
 import 'tracking_store.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
@@ -90,7 +90,8 @@ class TrackingService {
   final AddressService _addressService;
   final PrefsService _prefsService = PrefsService();
   final TrackingStore _store = TrackingStore();
-  final LocationRecorder _iosRecorder = LocationRecorder();
+  static const _native = MethodChannel('qelvi/native_tracking');
+  String _nativeLanguage = 'en';
   bool _busy = false;
   bool _importing = false;
   bool _resuming = false;
@@ -166,6 +167,27 @@ class TrackingService {
     };
   }
 
+  /// Keep the native widget's start settings in sync with the current app.
+  /// The app group receives only a presentation snapshot, never trip metadata.
+  Future<void> syncNativeSettings({String? language}) async {
+    if (!Platform.isIOS) return;
+    if (language != null) _nativeLanguage = language;
+    await _native.invokeMethod<void>('configure', {
+      'path': await _store.databasePath(),
+      'metadata': jsonEncode(await _metadata()),
+      'language': _nativeLanguage,
+    });
+  }
+
+  Future<bool> hasCarPermission() async {
+    if (!Platform.isIOS) return false;
+    return await _native.invokeMethod<bool>('carPermission') ?? false;
+  }
+
+  Future<void> requestCarPermission() async {
+    if (Platform.isIOS) await _native.invokeMethod<void>('requestCarPermission');
+  }
+
   /// Migrate an unfinished trip from the previous release, without resetting km.
   Future<void> _migrateLegacy() async {
     final prefs = await SharedPreferences.getInstance();
@@ -190,7 +212,7 @@ class TrackingService {
 
   Future<void> _startEngine(String id) async {
     if (Platform.isIOS) {
-      await _iosRecorder.start(id);
+      await _native.invokeMethod<void>('resume', {'id': id});
     } else if (Platform.isAndroid) {
       if (!await FlutterForegroundTask.isRunningService) {
         final result = await FlutterForegroundTask.startService(
@@ -209,7 +231,7 @@ class TrackingService {
   }
 
   Future<bool> _engineRunning() async =>
-      Platform.isIOS ? _iosRecorder.isSubscribed :
+      Platform.isIOS ? (await _native.invokeMethod<bool>('running') ?? false) :
       Platform.isAndroid ? await FlutterForegroundTask.isRunningService : false;
 
   Future<TrackingStartResult> startTrip({bool isBackground = false}) async {
@@ -233,6 +255,7 @@ class TrackingService {
       }
       // Read settings first; START doesn't request a position or a street address.
       final metadata = await _metadata();
+      if (Platform.isIOS) await syncNativeSettings();
       final start = DateTime.now();
       id = await _store.begin(start, metadata);
       await _startEngine(id);
@@ -258,7 +281,14 @@ class TrackingService {
       final active = await _store.active();
       Map<String, Object?>? finished;
       if (active != null) {
-        finished = await _store.finish(active['id'] as String, end);
+        if (Platform.isIOS) {
+          // Native widget and phone STOP share the same transaction. Read the
+          // result back from the same database instead of saving two trips.
+          await _native.invokeMethod<void>('stop', {'id': active['id'] as String});
+          finished = await _store.find(active['id'] as String);
+        } else {
+          finished = await _store.finish(active['id'] as String, end);
+        }
       } else {
         final queued = await _store.completed();
         if (queued.isNotEmpty) finished = queued.last;
@@ -266,7 +296,6 @@ class TrackingService {
       if (finished == null) throw Exception(tr('err_not_running'));
 
       // The end time + distance are committed before shutting down the service.
-      await _iosRecorder.stop();
       if (Platform.isAndroid && await FlutterForegroundTask.isRunningService) {
         await FlutterForegroundTask.stopService();
       }
@@ -414,7 +443,10 @@ class TrackingService {
   }
 
   Future<TrackingSnapshot> restoreState({bool resume = false}) async {
-    if (resume) await _migrateLegacy();
+    if (resume) {
+      await _migrateLegacy();
+      if (Platform.isIOS) await syncNativeSettings();
+    }
     final row = await _store.active();
     if (row == null) return TrackingSnapshot.empty();
     if (resume && !_busy && !_resuming && !await _engineRunning()) {
