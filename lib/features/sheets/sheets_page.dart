@@ -305,11 +305,13 @@ class _SheetsPageState extends State<SheetsPage> with WidgetsBindingObserver {
         loading = false;
       });
     }
-    if (mounted && Platform.isIOS) {
+    if (mounted && (Platform.isIOS || Platform.isAndroid)) {
       try {
         await _trackingService.syncNativeSettings(language: context.locale.languageCode);
-        final allowed = await _trackingService.hasCarPermission();
-        if (mounted && _hasCarPermission != allowed) setState(() => _hasCarPermission = allowed);
+        if (Platform.isIOS) {
+          final allowed = await _trackingService.hasCarPermission();
+          if (mounted && _hasCarPermission != allowed) setState(() => _hasCarPermission = allowed);
+        }
       } catch (e) {
         debugPrint('Qelvi native widget configuration: $e');
       }

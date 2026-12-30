@@ -8,7 +8,6 @@ import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'foreground_task_handler.dart';
 import '../location/address_service.dart';
 
 import '../storage/prefs_service.dart';
@@ -91,6 +90,7 @@ class TrackingService {
   final PrefsService _prefsService = PrefsService();
   final TrackingStore _store = TrackingStore();
   static const _native = MethodChannel('qelvi/native_tracking');
+  static const _androidNative = MethodChannel('qelvi/native_android_tracking');
   String _nativeLanguage = 'en';
   bool _busy = false;
   bool _importing = false;
@@ -168,11 +168,12 @@ class TrackingService {
   }
 
   /// Keep the native widget's start settings in sync with the current app.
-  /// The app group receives only a presentation snapshot, never trip metadata.
+  /// Widget presentation contains no route coordinates or driver details.
   Future<void> syncNativeSettings({String? language}) async {
-    if (!Platform.isIOS) return;
+    if (!Platform.isIOS && !Platform.isAndroid) return;
     if (language != null) _nativeLanguage = language;
-    await _native.invokeMethod<void>('configure', {
+    final channel = Platform.isAndroid ? _androidNative : _native;
+    await channel.invokeMethod<void>('configure', {
       'path': await _store.databasePath(),
       'metadata': jsonEncode(await _metadata()),
       'language': _nativeLanguage,
@@ -214,17 +215,16 @@ class TrackingService {
     if (Platform.isIOS) {
       await _native.invokeMethod<void>('resume', {'id': id});
     } else if (Platform.isAndroid) {
-      if (!await FlutterForegroundTask.isRunningService) {
-        final result = await FlutterForegroundTask.startService(
-          notificationTitle: 'Qelvi GPS Tracking',
-          notificationText: 'GPS …',
-          notificationButtons: [NotificationButton(id: 'stop', text: tr('stop'))],
-          callback: startCallback,
-        );
-        if (result is! ServiceRequestSuccess) {
-          throw Exception('${tr('err_start_service')}: $result');
-        }
+      // Only the native service records GPS in v1.5. Stop the legacy engine
+      // before resuming the same journal so points cannot be written twice.
+      await _stopLegacyAndroidService();
+      await _androidNative.invokeMethod<void>('resume', {'id': id});
+      // startForegroundService is asynchronous. Wait for actual GPS registration.
+      for (var attempt = 0; attempt < 50; attempt++) {
+        if (await _androidNative.invokeMethod<String>('runningId') == id) return;
+        await Future<void>.delayed(const Duration(milliseconds: 100));
       }
+      throw StateError('Android GPS service did not start. Check location and battery settings.');
     } else {
       throw UnsupportedError('GPS tracking is supported on Android and iOS.');
     }
@@ -232,7 +232,16 @@ class TrackingService {
 
   Future<bool> _engineRunning() async =>
       Platform.isIOS ? (await _native.invokeMethod<bool>('running') ?? false) :
-      Platform.isAndroid ? await FlutterForegroundTask.isRunningService : false;
+      Platform.isAndroid ? (await _androidNative.invokeMethod<bool>('running') ?? false) : false;
+
+  Future<void> _stopLegacyAndroidService() async {
+    if (Platform.isAndroid && await FlutterForegroundTask.isRunningService) {
+      final stopped = await FlutterForegroundTask.stopService();
+      if (stopped is! ServiceRequestSuccess || await FlutterForegroundTask.isRunningService) {
+        throw StateError('Previous GPS service is still stopping. Please try again.');
+      }
+    }
+  }
 
   Future<TrackingStartResult> startTrip({bool isBackground = false}) async {
     if (_busy || _resuming) throw StateError('Tracking action already in progress.');
@@ -245,17 +254,10 @@ class TrackingService {
       await _migrateLegacy();
       await importCompletedTrips();
       if (await isRunning()) throw Exception(tr('err_already_started'));
-      // A notification STOP may have committed the previous trip while its
-      // foreground service is still shutting down. Never reuse that service.
-      if (Platform.isAndroid && await FlutterForegroundTask.isRunningService) {
-        final stopped = await FlutterForegroundTask.stopService();
-        if (stopped is! ServiceRequestSuccess || await FlutterForegroundTask.isRunningService) {
-          throw StateError('Previous GPS service is still stopping. Please try again.');
-        }
-      }
+      await _stopLegacyAndroidService();
       // Read settings first; START doesn't request a position or a street address.
       final metadata = await _metadata();
-      if (Platform.isIOS) await syncNativeSettings();
+      if (Platform.isIOS || Platform.isAndroid) await syncNativeSettings();
       final start = DateTime.now();
       id = await _store.begin(start, metadata);
       await _startEngine(id);
@@ -281,10 +283,11 @@ class TrackingService {
       final active = await _store.active();
       Map<String, Object?>? finished;
       if (active != null) {
-        if (Platform.isIOS) {
+        if (Platform.isIOS || Platform.isAndroid) {
           // Native widget and phone STOP share the same transaction. Read the
           // result back from the same database instead of saving two trips.
-          await _native.invokeMethod<void>('stop', {'id': active['id'] as String});
+          final channel = Platform.isAndroid ? _androidNative : _native;
+          await channel.invokeMethod<void>('stop', {'id': active['id'] as String});
           finished = await _store.find(active['id'] as String);
         } else {
           finished = await _store.finish(active['id'] as String, end);
@@ -445,7 +448,8 @@ class TrackingService {
   Future<TrackingSnapshot> restoreState({bool resume = false}) async {
     if (resume) {
       await _migrateLegacy();
-      if (Platform.isIOS) await syncNativeSettings();
+      await _stopLegacyAndroidService();
+      if (Platform.isIOS || Platform.isAndroid) await syncNativeSettings();
     }
     final row = await _store.active();
     if (row == null) return TrackingSnapshot.empty();

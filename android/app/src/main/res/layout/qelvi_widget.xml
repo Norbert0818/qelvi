@@ -3,42 +3,50 @@
     android:layout_width="match_parent"
     android:layout_height="match_parent"
     android:orientation="vertical"
-    android:background="#282828"
-    android:padding="16dp"
-    android:gravity="center">
-
-    <TextView
-        android:id="@+id/status_text"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:text="Ready to drive"
-        android:textColor="#FFFFFF"
-        android:textSize="18sp"
-        android:textStyle="bold"
-        android:layout_marginBottom="16dp"/>
-
-    <LinearLayout
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:orientation="horizontal"
-        android:gravity="center">
-
-        <Button
-            android:id="@+id/btn_start"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="START"
-            android:backgroundTint="#4CAF50"
-            android:textColor="#FFFFFF"
-            android:layout_marginEnd="8dp"/>
-
-        <Button
-            android:id="@+id/btn_stop"
-            android:layout_width="wrap_content"
-            android:layout_height="wrap_content"
-            android:text="STOP"
-            android:backgroundTint="#F44336"
-            android:textColor="#FFFFFF"
-            android:layout_marginStart="8dp"/>
+    android:background="@drawable/qelvi_widget_background"
+    android:padding="10dp"
+    android:gravity="center_vertical">
+    <TextView android:id="@+id/status_text"
+        android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:gravity="center_vertical" android:singleLine="true"
+        android:ellipsize="end" android:text="Qelvi"
+        android:textSize="12sp" android:textStyle="bold"
+        android:textColor="@color/qelvi_widget_secondary"/>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:gravity="center_vertical">
+        <TextView android:id="@+id/trip_distance"
+            android:layout_width="0dp" android:layout_weight="1" android:layout_height="wrap_content"
+            android:singleLine="true" android:ellipsize="end"
+            android:text="0.00 km" android:textSize="19sp" android:textStyle="bold"
+            android:textColor="@color/qelvi_widget_primary"/>
+        <Chronometer android:id="@+id/trip_timer"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:visibility="gone" android:textSize="15sp"
+            android:textColor="@color/qelvi_widget_primary"/>
+        <TextView android:id="@+id/trip_elapsed"
+            android:layout_width="wrap_content" android:layout_height="wrap_content"
+            android:singleLine="true" android:text="00:00:00"
+            android:textSize="15sp" android:textColor="@color/qelvi_widget_primary"/>
+    </LinearLayout>
+    <LinearLayout android:layout_width="match_parent" android:layout_height="wrap_content"
+        android:orientation="horizontal" android:layout_marginTop="5dp" android:gravity="center_vertical">
+        <FrameLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="48dp"
+            android:layout_marginEnd="3dp">
+            <TextView android:id="@+id/btn_start" android:layout_width="match_parent" android:layout_height="match_parent"
+                android:gravity="center" android:text="START" android:textSize="14sp" android:textStyle="bold"
+                android:background="@drawable/qelvi_widget_start" android:textColor="#FFFFFF"/>
+            <TextView android:id="@+id/start_disabled" android:layout_width="match_parent" android:layout_height="match_parent"
+                android:gravity="center" android:text="START" android:textSize="14sp" android:textStyle="bold"
+                android:background="@drawable/qelvi_widget_disabled" android:textColor="@color/qelvi_widget_secondary"/>
+        </FrameLayout>
+        <FrameLayout android:layout_width="0dp" android:layout_weight="1" android:layout_height="48dp"
+            android:layout_marginStart="3dp">
+            <TextView android:id="@+id/btn_stop" android:layout_width="match_parent" android:layout_height="match_parent"
+                android:gravity="center" android:text="STOP" android:textSize="14sp" android:textStyle="bold"
+                android:background="@drawable/qelvi_widget_stop" android:textColor="#FFFFFF"/>
+            <TextView android:id="@+id/stop_disabled" android:layout_width="match_parent" android:layout_height="match_parent"
+                android:gravity="center" android:text="STOP" android:textSize="14sp" android:textStyle="bold"
+                android:background="@drawable/qelvi_widget_disabled" android:textColor="@color/qelvi_widget_secondary"/>
+        </FrameLayout>
     </LinearLayout>
 </LinearLayout>

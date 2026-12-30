@@ -1,0 +1,6 @@
+<resources>
+    <color name="qelvi_widget_surface">#18221E</color>
+    <color name="qelvi_widget_primary">#F2F9F4</color>
+    <color name="qelvi_widget_secondary">#B4C6BB</color>
+    <color name="qelvi_widget_inactive">#32443A</color>
+</resources>
